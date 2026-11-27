@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app import assistant, llm
+from app import assistant, llm, main
 from app.main import app
 
 
@@ -44,6 +44,29 @@ class CustomerSessionApiTests(unittest.TestCase):
             "/api/session", json={"customer_id": "C-9999"}
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_store_reset_requires_operator_session(self):
+        with patch.object(main.service, "reset") as reset:
+            denied = self.client.post("/api/reset")
+            self.assertEqual(denied.status_code, 403)
+            reset.assert_not_called()
+
+            with patch.object(main, "OPERATOR_TOKEN", "operator-test-token"):
+                invalid = self.client.post(
+                    "/api/operator/session",
+                    json={"token": "wrong-token"},
+                )
+                self.assertEqual(invalid.status_code, 401)
+
+                login = self.client.post(
+                    "/api/operator/session",
+                    json={"token": "operator-test-token"},
+                )
+                self.assertEqual(login.status_code, 200)
+                response = self.client.post("/api/reset")
+
+        self.assertEqual(response.status_code, 200)
+        reset.assert_called_once()
 
     def test_shop_outage_returns_503_with_tool_trace(self):
         self.client.post("/api/session", json={"customer_id": "C-1001"})

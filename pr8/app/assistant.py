@@ -116,6 +116,7 @@ def handle_customer_query(
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     elapsed = {"model": 0.0, "tools": 0.0}
     model_name = llm.MODEL
+    shop_failure: str | None = None
 
     for round_number in range(1, TOOL_MAX_ROUNDS + 1):
         response = llm.chat(
@@ -134,7 +135,10 @@ def handle_customer_query(
             if not isinstance(answer, str) or not answer.strip():
                 raise llm.LLMResponseError("Модель не повернула текстову відповідь.")
             return _result(
-                answer.strip(), calls, round_number, "answer",
+                answer.strip(),
+                calls,
+                round_number,
+                f"shop_{shop_failure}" if shop_failure else "answer",
                 model_name, elapsed, usage, selected_mode,
             )
 
@@ -184,23 +188,8 @@ def handle_customer_query(
             )
             if isinstance(outcome.result, dict):
                 code = outcome.result.get("code")
-                if code in {"unavailable", "timeout"}:
-                    payload = _result(
-                        (
-                            "Сервіс магазину не відповів у відведений час."
-                            if code == "timeout"
-                            else "Сервіс магазину тимчасово недоступний. Спробуйте пізніше."
-                        ),
-                        calls,
-                        round_number,
-                        f"shop_{code}",
-                        model_name,
-                        elapsed,
-                        usage,
-                        selected_mode,
-                    )
-                    error_type = ShopTimeoutError if code == "timeout" else ShopUnavailableError
-                    raise error_type(payload)
+                if code in {"unavailable", "timeout"} and shop_failure is None:
+                    shop_failure = code
 
     return _result(
         "Не вдалося завершити відповідь у межах дозволеної кількості звертань. "

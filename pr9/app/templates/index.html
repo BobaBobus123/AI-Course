@@ -64,13 +64,16 @@
 
 <form id="form">
   <div class="row">
-    <!-- Вибір клієнта заміняє вхід у кабінет. У справжньому застосунку
-         клієнта визначає сесія, а не поле на сторінці. -->
     <label>клієнт <select id="customer"></select></label>
+    <label>токен оператора
+      <input id="operator-token" type="password" autocomplete="current-password">
+    </label>
+    <button type="button" class="secondary" id="operator-login">Увійти оператором</button>
     <label><input type="radio" name="mode" value="workflow" checked> workflow</label>
     <label><input type="radio" name="mode" value="agent"> агент із ПР8</label>
     <button type="button" class="secondary" id="reset" title="Повернути дані магазину до початкового стану; збережені звернення лишаються">скинути дані магазину</button>
   </div>
+  <div class="muted" id="operator-status"></div>
   <div class="row">
     <textarea id="text" placeholder="Хочу повернути робот-пилосос із замовлення 10412, він не підійшов за розміром." required></textarea>
     <button type="submit" id="send">Надіслати</button>
@@ -103,7 +106,9 @@
   const resultBox = document.getElementById('result');
   const queueBox = document.getElementById('queue');
   const runsBox = document.getElementById('runs');
+  const operatorStatus = document.getElementById('operator-status');
   const customers = {};
+  let operatorLoggedIn = false;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -160,6 +165,19 @@
         option.value = c.customer_id;
         customerSelect.appendChild(option);
       }
+      const session = await getJSON('/api/session');
+      customerSelect.value = session.customer_id || (list[0] && list[0].customer_id) || '';
+      if (customerSelect.value && !session.customer_id) {
+        await getJSON('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customer_id: customerSelect.value }),
+        });
+      }
+      operatorLoggedIn = session.operator === true;
+      operatorStatus.textContent = operatorLoggedIn
+        ? 'Оператор увійшов.'
+        : 'Клієнт визначається signed session. Для черги та рішень потрібен вхід оператора.';
     } catch {
       customerSelect.appendChild(el('option', '', 'не вдалося завантажити'));
     }
@@ -317,6 +335,11 @@
   // Оператор має бачити, що саме буде зроблено і чому, — інакше
   // підтвердження стає формальністю.
   async function loadQueue() {
+    if (!operatorLoggedIn) {
+      queueBox.className = 'empty';
+      queueBox.textContent = 'Увійдіть як оператор, щоб переглянути чергу.';
+      return;
+    }
     try {
       const list = await getJSON(`/api/runs?status=${encodeURIComponent(WAITING_STATUS)}`);
       queueBox.innerHTML = '';
@@ -360,6 +383,11 @@
   }
 
   async function loadRuns() {
+    if (!operatorLoggedIn) {
+      runsBox.className = 'empty';
+      runsBox.textContent = 'Увійдіть як оператор, щоб переглянути звернення.';
+      return;
+    }
     try {
       const list = await getJSON('/api/runs');
       runsBox.innerHTML = '';
@@ -401,7 +429,7 @@
       const data = await getJSON('/api/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customer_id: customerSelect.value, text, mode }),
+        body: JSON.stringify({ text, mode }),
       });
       if (data.mode === 'agent') renderAgent(data); else renderRun(data);
     } catch (err) {
@@ -410,6 +438,37 @@
       send.disabled = false;
       loadQueue();
       loadRuns();
+    }
+  });
+
+  customerSelect.addEventListener('change', async () => {
+    try {
+      await getJSON('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_id: customerSelect.value }),
+      });
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById('operator-login').addEventListener('click', async () => {
+    try {
+      await getJSON('/api/operator/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: document.getElementById('operator-token').value,
+        }),
+      });
+      document.getElementById('operator-token').value = '';
+      operatorLoggedIn = true;
+      operatorStatus.textContent = 'Оператор увійшов.';
+      loadQueue();
+      loadRuns();
+    } catch (err) {
+      operatorStatus.textContent = err.message;
     }
   });
 

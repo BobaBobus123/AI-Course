@@ -30,6 +30,7 @@ if not configured_session_secret:
         "SESSION_SECRET is unset; using an ephemeral development-only session key."
     )
 session_secret = configured_session_secret or secrets.token_urlsafe(32)
+OPERATOR_TOKEN = os.getenv("OPERATOR_TOKEN", "")
 app.add_middleware(
     SessionMiddleware,
     secret_key=session_secret,
@@ -52,6 +53,12 @@ class SessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     customer_id: str = Field(pattern=r"^C-[0-9]{4,12}$")
+
+
+class OperatorLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=512)
 
 
 def _page(error: str | None = None) -> str:
@@ -106,6 +113,14 @@ def _known_customer(customer_id: str) -> bool:
     )
 
 
+def _require_operator(request: Request) -> None:
+    if request.session.get("operator") is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Для цієї операції потрібна сесія оператора.",
+        )
+
+
 @app.get("/", response_class=HTMLResponse)
 def page() -> str:
     return _page()
@@ -122,8 +137,11 @@ def api_get_session(request: Request) -> dict:
     customer_id = request.session.get("customer_id")
     if not isinstance(customer_id, str) or not _known_customer(customer_id):
         request.session.pop("customer_id", None)
-        return {"customer_id": None}
-    return {"customer_id": customer_id}
+        customer_id = None
+    return {
+        "customer_id": customer_id,
+        "operator": request.session.get("operator") is True,
+    }
 
 
 @app.post("/api/session")
@@ -133,6 +151,23 @@ def api_set_session(payload: SessionRequest, request: Request) -> dict:
     request.session.clear()
     request.session["customer_id"] = payload.customer_id
     return {"customer_id": payload.customer_id}
+
+
+@app.post("/api/operator/session")
+def api_operator_session(
+    payload: OperatorLoginRequest, request: Request
+) -> dict:
+    if not OPERATOR_TOKEN:
+        raise HTTPException(
+            status_code=503,
+            detail="Операторський доступ не налаштовано: задайте OPERATOR_TOKEN.",
+        )
+    if not secrets.compare_digest(
+        payload.token.encode("utf-8"), OPERATOR_TOKEN.encode("utf-8")
+    ):
+        raise HTTPException(status_code=401, detail="Невірний токен оператора.")
+    request.session["operator"] = True
+    return {"operator": True}
 
 
 @app.get("/api/tools")
@@ -146,11 +181,13 @@ def api_config() -> dict:
         "default_mode": llm.DEFAULT_MODE,
         "api_key_configured": bool(llm.API_KEY),
         "ollama_model": llm.OLLAMA_MODEL,
+        "operator_auth_configured": bool(OPERATOR_TOKEN),
     }
 
 
 @app.post("/api/reset")
-def api_reset() -> dict:
+def api_reset(request: Request) -> dict:
+    _require_operator(request)
     service.reset()
     return {"ok": True}
 

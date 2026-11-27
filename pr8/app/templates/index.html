@@ -59,8 +59,13 @@
     <label>клієнт (демо-сесія)
       <select id="customer"></select>
     </label>
+    <label>токен оператора
+      <input id="operator-token" type="password" autocomplete="current-password">
+    </label>
+    <button type="button" class="secondary" id="operator-login">Увійти оператором</button>
     <button type="button" class="secondary" id="reset" title="Повернути дані магазину до початкового стану">скинути дані магазину</button>
   </div>
+  <div class="meta-line" id="operator-status"></div>
   <div class="row">
     <textarea id="question" placeholder="Де моє замовлення 10458?" required></textarea>
     <button type="submit" id="send">Запитати</button>
@@ -88,6 +93,7 @@
   const answerBox = document.getElementById('answer');
   const callsBox = document.getElementById('calls');
   const toolsBox = document.getElementById('tools');
+  const operatorStatus = document.getElementById('operator-status');
   const meta = document.getElementById('meta');
 
   const STATUS_TEXT = { ok: 'виконано', rejected: 'відхилено', error: 'помилка' };
@@ -137,6 +143,9 @@
       if (customerSelect.value && !session.customer_id) {
         await setCustomerSession(customerSelect.value);
       }
+      operatorStatus.textContent = config.operator_auth_configured
+        ? (session.operator ? 'Оператор увійшов.' : 'Для скидання даних потрібен вхід оператора.')
+        : 'Операторський доступ вимкнено: задайте OPERATOR_TOKEN у .env.';
     } catch (error) {
       customerSelect.appendChild(el('option', '', 'не вдалося завантажити'));
       showError(error.message || 'Не вдалося завантажити список клієнтів.');
@@ -290,10 +299,30 @@
 
   document.getElementById('reset').addEventListener('click', async () => {
     try {
-      await fetch('/api/reset', { method: 'POST' });
+      const response = await fetch('/api/reset', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Не вдалося скинути дані.');
       meta.textContent = 'Дані магазину повернуто до початкового стану.';
-    } catch {
-      meta.textContent = 'Не вдалося скинути дані.';
+    } catch (error) {
+      meta.textContent = error.message || 'Не вдалося скинути дані.';
+    }
+  });
+
+  document.getElementById('operator-login').addEventListener('click', async () => {
+    try {
+      const response = await fetch('/api/operator/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: document.getElementById('operator-token').value,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Не вдалося увійти оператором.');
+      document.getElementById('operator-token').value = '';
+      operatorStatus.textContent = data.operator ? 'Оператор увійшов.' : 'Вхід не виконано.';
+    } catch (error) {
+      operatorStatus.textContent = error.message || 'Не вдалося увійти оператором.';
     }
   });
 

@@ -207,7 +207,7 @@ class AssistantCycleTests(unittest.TestCase):
         self.assertEqual(result["stopped"], "limit")
         self.assertEqual(result["rounds"], 1)
 
-    def test_shop_outage_preserves_trace_and_stops_before_model_retry(self):
+    def test_shop_outage_is_returned_to_model_for_a_customer_facing_answer(self):
         unavailable = tools.ToolResult(
             name="check_stock",
             arguments={"sku": "ORN-X2"},
@@ -219,35 +219,38 @@ class AssistantCycleTests(unittest.TestCase):
             ),
             action="shop service returned an error",
         )
-        with (
-            patch.object(
-                assistant.llm,
-                "chat",
-                return_value=model_result(
-                    FakeMessage(
-                        tool_calls=[
-                            SimpleNamespace(
-                                id="call-1",
-                                function=SimpleNamespace(
-                                    name="check_stock",
-                                    arguments='{"sku":"ORN-X2"}',
-                                ),
-                            )
-                        ]
-                    )
-                ),
+        call = SimpleNamespace(
+            id="call-1",
+            function=SimpleNamespace(
+                name="check_stock", arguments='{"sku":"ORN-X2"}'
             ),
+        )
+        responses = [
+            model_result(FakeMessage(tool_calls=[call])),
+            model_result(
+                FakeMessage(content="Сервіс магазину тимчасово недоступний.")
+            ),
+        ]
+        histories = []
+
+        def fake_chat(messages, mode=None, customer_id=None):
+            histories.append(list(messages))
+            return responses.pop(0)
+
+        with (
+            patch.object(assistant.llm, "chat", side_effect=fake_chat),
             patch.object(assistant.tools, "call", return_value=unavailable),
         ):
-            with self.assertRaises(assistant.ShopUnavailableError) as raised:
-                assistant.handle_customer_query(
-                    "C-1001", "Є в наявності?", mode="api"
-                )
+            result = assistant.handle_customer_query(
+                "C-1001", "Є в наявності?", mode="api"
+            )
 
-        self.assertEqual(raised.exception.payload["stopped"], "shop_unavailable")
-        self.assertEqual(len(raised.exception.payload["calls"]), 1)
+        self.assertEqual(result["stopped"], "shop_unavailable")
+        self.assertEqual(result["calls"][0]["status"], "error")
+        self.assertIn("unavailable", histories[1][-1]["content"])
+        self.assertIn("недоступний", result["answer"])
 
-    def test_shop_timeout_is_classified_separately(self):
+    def test_shop_timeout_is_explained_and_classified_separately(self):
         timeout = tools.ToolResult(
             name="check_stock",
             arguments={"sku": "ORN-X2"},
@@ -257,30 +260,33 @@ class AssistantCycleTests(unittest.TestCase):
             content='{"error":"timed out","code":"timeout"}',
             action="not executed",
         )
+        call = SimpleNamespace(
+            id="call-1",
+            function=SimpleNamespace(
+                name="check_stock", arguments='{"sku":"ORN-X2"}'
+            ),
+        )
         with (
             patch.object(
                 assistant.llm,
                 "chat",
-                return_value=model_result(
+                side_effect=[
+                    model_result(
                     FakeMessage(
-                        tool_calls=[
-                            SimpleNamespace(
-                                id="call-1",
-                                function=SimpleNamespace(
-                                    name="check_stock",
-                                    arguments='{"sku":"ORN-X2"}',
-                                ),
-                            )
-                        ]
-                    )
-                ),
+                            tool_calls=[call]
+                        )
+                    ),
+                    model_result(FakeMessage(content="Сервіс не відповів вчасно.")),
+                ],
             ),
             patch.object(assistant.tools, "call", return_value=timeout),
         ):
-            with self.assertRaises(assistant.ShopTimeoutError):
-                assistant.handle_customer_query(
-                    "C-1001", "Є товар?", mode="api"
-                )
+            result = assistant.handle_customer_query(
+                "C-1001", "Є товар?", mode="api"
+            )
+
+        self.assertEqual(result["stopped"], "shop_timeout")
+        self.assertIn("не відповів", result["answer"])
 
 
 if __name__ == "__main__":
