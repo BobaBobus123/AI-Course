@@ -16,11 +16,10 @@
   кількома — ваше рішення). Промах — після вдалої генерації
   `cache.put`. Прапорець `fresh` у `metadata` оминає читання кешу
   (а запис?). Запасний варіант і підставний провайдер — кешувати чи ні;
-* бюджет: `budget.check()` перед звертанням до провайдера — не перед
-  кешем. Вичерпано — `ProviderError(kind="budget", retryable=False)` з
-  повідомленням для людини й часом відновлення, без повторів.
-  `budget.record(cost)` після кожного платного звертання — включно зі
-  спробами, що завершилися збоєм після того, як токени вже витрачено;
+* бюджет: після промаху кешу шлюз резервує очікувану вартість кожної
+  платної спроби; після неї резерв замінюється фактичною вартістю.
+  Вичерпано — `ProviderError(kind="budget", retryable=False)` з
+  повідомленням для людини й часом відновлення, без повторів;
 * вартість: `costs.estimate(usage, ...)` після кожного звертання → у
   `Result.cost`, `Result.cost_estimated` і в журнал; `usage` зі
   streaming — див. провайдера.
@@ -276,6 +275,7 @@ def _record_attempt(
     error: ProviderError | None,
     fallback: bool,
     metrics: dict,
+    reservation_id: str | None,
 ) -> tuple[float | None, bool]:
     cost, estimated = costs.estimate(
         usage,
@@ -284,7 +284,7 @@ def _record_attempt(
         text=result_text,
         input_text=_prompt_text(request),
     )
-    budget.record(cost)
+    budget.record(cost, reservation_id)
     fields = {
         "request_id": request.metadata.get("request_id"),
         "sample_id": request.metadata.get("sample_id"),
@@ -411,15 +411,24 @@ def generate(request: Request, on_delta: Callable[[str], None],
                         "timeout", "Перевищено загальний час виконання запиту.", retryable=False
                     )
                     break
-                attempt_number += 1
-                on_status({
-                    "attempt": attempt_number,
-                    "provider": provider_name,
-                    "fallback": fallback,
-                })
+                attempt_request = replace(
+                    request,
+                    model=getattr(provider, "model", request.model) if fallback else request.model,
+                    metadata={**request.metadata, "provider": provider_name},
+                )
+                reservation_id = None
                 if provider_name != "mock" or costs.MOCK_BILLABLE:
+                    prompt_tokens = max(0, round(len(_prompt_text(attempt_request)) / 4))
+                    expected_cost, _ = costs.estimate(
+                        {
+                            "prompt_tokens": prompt_tokens,
+                            "completion_tokens": max(0, int(attempt_request.max_tokens)),
+                        },
+                        provider=provider_name,
+                        model=attempt_request.model or getattr(provider, "model", None),
+                    )
                     try:
-                        budget.check()
+                        reservation_id = budget.reserve(expected_cost or 0.0)
                     except budget.BudgetExceeded as exc:
                         raise ProviderError(
                             "budget",
@@ -427,14 +436,15 @@ def generate(request: Request, on_delta: Callable[[str], None],
                             retryable=False,
                         ) from exc
 
+                attempt_number += 1
+                on_status({
+                    "attempt": attempt_number,
+                    "provider": provider_name,
+                    "fallback": fallback,
+                })
                 attempt_started = time.monotonic()
                 parts: list[str] = []
                 metrics = {"first_token_ms": None, "queue_ms": queue_ms}
-                attempt_request = replace(
-                    request,
-                    model=getattr(provider, "model", request.model) if fallback else request.model,
-                    metadata={**request.metadata, "provider": provider_name},
-                )
 
                 def collect_delta(delta: str) -> None:
                     parts.append(delta)
@@ -465,19 +475,23 @@ def generate(request: Request, on_delta: Callable[[str], None],
                 usage = result.usage if result else None
                 model = result.model if result else getattr(provider, "model", request.model or MODEL or "")
                 text = result.text if result else "".join(parts)
-                cost, estimated = _record_attempt(
-                    request=request,
-                    draft_id=request.metadata.get("draft_id"),
-                    attempt=attempt_number,
-                    provider=provider_name,
-                    model=model,
-                    started=attempt_started,
-                    usage=usage,
-                    result_text=text,
-                    error=error,
-                    fallback=fallback,
-                    metrics=metrics,
-                )
+                try:
+                    cost, estimated = _record_attempt(
+                        request=attempt_request,
+                        draft_id=request.metadata.get("draft_id"),
+                        attempt=attempt_number,
+                        provider=provider_name,
+                        model=model,
+                        started=attempt_started,
+                        usage=usage,
+                        result_text=text,
+                        error=error,
+                        fallback=fallback,
+                        metrics=metrics,
+                        reservation_id=reservation_id,
+                    )
+                finally:
+                    budget.release(reservation_id)
                 if cost is not None:
                     total_cost += cost
                 any_cost_estimated = any_cost_estimated or estimated
@@ -493,7 +507,9 @@ def generate(request: Request, on_delta: Callable[[str], None],
                     result.cost_estimated = any_cost_estimated
                     result.cached = False
                     result.usage = result.usage or {}
-                    cache.put(key, result)
+                    # The cache key identifies the requested provider/model.
+                    if not fallback:
+                        cache.put(key, result)
                     on_status({
                         "done": True,
                         "provider": result.provider,

@@ -6,19 +6,17 @@
 `WARN_AT` (оператор бачить, журнал отримує `WARNING`), жорстка —
 відмова після вичерпання.
 
-Модуль знає лише суму, ліміт і день. Шлюз (`app/gateway.py`) викликає
-`check()` перед платним звертанням до провайдера і `record(cost)`
-після нього; веб-рівень показує `status()` на сторінці.
+Модуль знає лише суму, ліміт і день. Шлюз (`app/gateway.py`) атомарно
+резервує верхню оцінку через `reserve()`, а після спроби уточнює її
+фактичною вартістю через `record()`; невикористану резервацію звільняє
+через `release()`. Веб-рівень показує витрачене й зарезервоване через
+`status()`.
 
 Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
 
-* де перевіряти: перед кожним платним викликом у шлюзі — обовʼязково
-  (влучання в кеш безкоштовне й перевірки не потребує); чи ще й до
-  запуску фонової роботи, щоб оператор дізнався одразу, а не подією
-  через секунду;
-* що з двома одночасними викликами на залишок бюджету: обидва пройдуть
-  перевірку. Резервувати очікувану вартість наперед і уточнювати після
-  — чи змиритися з невеликим перевищенням;
+* кеш перевіряється до резервування: влучання не витрачає бюджет;
+* кожна платна спроба резервує оцінку prompt + максимальної відповіді,
+  а після неї резерв замінюється фактичною чи розрахованою вартістю;
 * стан на диску: лічильник у памʼяті обнулюється з перезапуском — і
   перезапуск «поповнює» бюджет. Файл у `state/` з датою і сумою,
   атомарний запис, як у ПР9;
@@ -37,6 +35,7 @@ import math
 import os
 import tempfile
 import threading
+import uuid
 
 from dotenv import load_dotenv
 
@@ -71,23 +70,55 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def _read(day: str) -> float:
+def _read_state(day: str) -> tuple[float, dict[str, dict[str, float | str]]]:
     if not BUDGET_FILE or not os.path.exists(BUDGET_FILE):
-        return 0.0
+        return 0.0, {}
     try:
         with open(BUDGET_FILE, "r", encoding="utf-8") as file:
             data = json.load(file)
-        if data.get("day") != day:
-            return 0.0
-        spent = float(data["spent"])
+        spent = float(data.get("spent", 0)) if data.get("day") == day else 0.0
         if not math.isfinite(spent) or spent < 0:
             raise ValueError("invalid spent amount")
-        return spent
+        raw_reservations = data.get("reservations", {})
+        if not isinstance(raw_reservations, dict):
+            raise ValueError("invalid reservations")
+        reservations = {}
+        for reservation_id, reservation in raw_reservations.items():
+            if not isinstance(reservation, dict):
+                raise ValueError("invalid reservation")
+            reservation_day = str(reservation["day"])
+            amount = float(reservation["amount"])
+            if not math.isfinite(amount) or amount < 0:
+                raise ValueError("invalid reservation amount")
+            if reservation_day >= day:
+                reservations[str(reservation_id)] = {
+                    "day": reservation_day,
+                    "amount": amount,
+                }
+        return spent, reservations
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise RuntimeError(f"Unable to load daily budget state: {exc}") from exc
 
 
-def _write(day: str, spent: float) -> None:
+def _read(day: str) -> float:
+    return _read_state(day)[0]
+
+
+def _reserved_for_day(
+    reservations: dict[str, dict[str, float | str]], day: str
+) -> float:
+    return sum(
+        float(reservation["amount"])
+        for reservation in reservations.values()
+        if reservation["day"] == day
+    )
+
+
+def _write(
+    day: str,
+    spent: float,
+    reservations: dict[str, dict[str, float | str]] | None = None,
+) -> None:
     if not BUDGET_FILE:
         return
     path = os.path.abspath(BUDGET_FILE)
@@ -99,7 +130,14 @@ def _write(day: str, spent: float) -> None:
             "w", encoding="utf-8", dir=directory, delete=False
         ) as file:
             temporary_path = file.name
-            json.dump({"day": day, "spent": round(spent, 8)}, file)
+            json.dump(
+                {
+                    "day": day,
+                    "spent": round(spent, 8),
+                    "reservations": reservations or {},
+                },
+                file,
+            )
             file.flush()
             os.fsync(file.fileno())
         os.replace(temporary_path, path)
@@ -131,33 +169,69 @@ def _reset_time(now: datetime.datetime) -> str:
 
 
 def check(expected_cost: float | None = None) -> None:
-    """Переконатися, що платний виклик ще дозволений; інакше підняти
-    `BudgetExceeded`. `expected_cost` — очікувана вартість, якщо ви
-    вирішите резервувати її наперед."""
+    """Перевірити витрачений бюджет і чинні резерви; інакше підняти
+    `BudgetExceeded`. `expected_cost` доступний для попередньої перевірки."""
     now = _now()
     day = now.date().isoformat()
     expected = 0.0 if expected_cost is None else float(expected_cost)
     if not math.isfinite(expected) or expected < 0:
         raise ValueError("expected_cost must be a finite non-negative number")
     with _lock:
-        spent = _read(day)
-        _warn_if_needed(day, spent)
-        if DAILY_USD <= 0 or spent + expected >= DAILY_USD:
-            raise BudgetExceeded(spent, DAILY_USD, _reset_time(now))
+        spent, reservations = _read_state(day)
+        reserved = _reserved_for_day(reservations, day)
+        _warn_if_needed(day, spent + reserved)
+        if DAILY_USD <= 0 or spent + reserved + expected >= DAILY_USD:
+            raise BudgetExceeded(spent + reserved, DAILY_USD, _reset_time(now))
 
 
-def record(cost: float | None) -> None:
-    """Зарахувати вартість виконаного звертання до витрат дня."""
-    if cost is None:
-        return
-    amount = float(cost)
+def reserve(expected_cost: float) -> str:
+    """Atomically reserve the maximum expected cost for one provider attempt."""
+    amount = float(expected_cost)
     if not math.isfinite(amount) or amount < 0:
+        raise ValueError("expected_cost must be a finite non-negative number")
+    now = _now()
+    day = now.date().isoformat()
+    with _lock:
+        spent, reservations = _read_state(day)
+        reserved = _reserved_for_day(reservations, day)
+        _warn_if_needed(day, spent + reserved)
+        if DAILY_USD <= 0 or spent + reserved + amount >= DAILY_USD:
+            raise BudgetExceeded(spent + reserved, DAILY_USD, _reset_time(now))
+        reservation_id = uuid.uuid4().hex
+        reservations[reservation_id] = {"day": day, "amount": amount}
+        _write(day, spent, reservations)
+        _warn_if_needed(day, spent + reserved + amount)
+        return reservation_id
+
+
+def release(reservation_id: str | None) -> None:
+    """Release unused reservation after an attempt did not settle normally."""
+    if not reservation_id:
+        return
+    now = _now()
+    day = now.date().isoformat()
+    with _lock:
+        spent, reservations = _read_state(day)
+        if reservations.pop(reservation_id, None) is not None:
+            _write(day, spent, reservations)
+
+
+def record(cost: float | None, reservation_id: str | None = None) -> None:
+    """Зарахувати вартість виконаного звертання до витрат дня."""
+    amount = None if cost is None else float(cost)
+    if amount is not None and (not math.isfinite(amount) or amount < 0):
         raise ValueError("cost must be a finite non-negative number")
     now = _now()
     day = now.date().isoformat()
     with _lock:
-        spent = _read(day) + amount
-        _write(day, spent)
+        spent, reservations = _read_state(day)
+        if reservation_id:
+            reservations.pop(reservation_id, None)
+        if amount is None:
+            _write(day, spent, reservations)
+            return
+        spent += amount
+        _write(day, spent, reservations)
         _warn_if_needed(day, spent)
 
 
@@ -168,14 +242,16 @@ def status() -> dict:
     now = _now()
     day = now.date().isoformat()
     with _lock:
-        spent = _read(day)
-        warning = _warn_if_needed(day, spent)
-        exceeded = DAILY_USD <= 0 or spent >= DAILY_USD
+        spent, reservations = _read_state(day)
+        reserved = _reserved_for_day(reservations, day)
+        warning = _warn_if_needed(day, spent + reserved)
+        exceeded = DAILY_USD <= 0 or spent + reserved >= DAILY_USD
         return {
             "day": day,
             "spent": round(spent, 8),
+            "reserved": round(reserved, 8),
             "limit": DAILY_USD,
-            "remaining": round(max(0.0, DAILY_USD - spent), 8),
+            "remaining": round(max(0.0, DAILY_USD - spent - reserved), 8),
             "warning": warning,
             "exceeded": exceeded,
             "resets_at": _reset_time(now),

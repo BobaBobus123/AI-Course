@@ -49,6 +49,14 @@ def template(run: dict) -> dict:
 
 
 def agreement(run: dict, labels: dict) -> None:
+    if isinstance(labels.get("items"), list):
+        labels = {
+            f"{item.get('case_id')}#{item.get('attempt')}": {
+                "criteria": item.get("human") or {},
+            }
+            for item in labels["items"]
+            if isinstance(item, dict)
+        }
     stats = defaultdict(lambda: {"n": 0, "agree": 0, "judge_pass_human_fail": 0, "judge_fail_human_pass": 0})
     for key, _, verdicts in judged(run):
         human = (labels.get(key) or {}).get("criteria") or {}

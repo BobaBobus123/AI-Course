@@ -1,9 +1,11 @@
 """Спільне для run.py і compare.py: читання файла прогону, статус
 прикладу за k спробами, зведення за видами, друк таблиць.
 
-Готовий модуль; змінювати не потрібно.
+Нормалізує як поточний формат прогону, так і збережені попередні
+формати, перш ніж рахувати зведення.
 """
 
+import hashlib
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -11,9 +13,146 @@ from pathlib import Path
 KINDS = ("normal", "edge", "negative", "adversarial")
 
 
+def _normalize_checks(checks: list) -> list[dict]:
+    normalized = []
+    for check in checks:
+        if not isinstance(check, dict):
+            continue
+        item = dict(check)
+        item["name"] = item.get("name") or item.get("check") or "unknown"
+        item["passed"] = item.get("passed") is True
+        item.setdefault("detail", item.get("reason") or "")
+        normalized.append(item)
+    return normalized
+
+
+def normalize_run(run: dict, path: str | Path | None = None) -> dict:
+    """Convert historical case-grouped reports to the current attempt rows."""
+    run = dict(run)
+    meta = dict(run.get("meta") or {})
+    if "config" not in meta:
+        config_keys = (
+            "prompt_version", "model", "provider", "fallback", "temperature",
+            "max_tokens", "max_rounds", "shop_today", "judge_model",
+            "judge_temperature",
+        )
+        meta["config"] = {key: meta[key] for key in config_keys if key in meta}
+    meta.setdefault("created", meta.get("timestamp"))
+    meta.setdefault("cases_sha256", meta.get("cases_hash"))
+    meta.setdefault("judge", bool(meta.get("judge_model")))
+    meta.setdefault("partial", False)
+    run["meta"] = meta
+
+    cases = list(run.get("cases") or [])
+    case_kinds = {
+        case["id"]: case.get("kind")
+        for case in cases
+        if isinstance(case, dict) and case.get("id")
+    }
+    results = []
+    for row in run.get("results") or []:
+        if not isinstance(row, dict):
+            continue
+        attempts = row.get("attempts")
+        if not isinstance(attempts, list):
+            normalized_row = dict(row)
+            normalized_row["checks"] = _normalize_checks(
+                normalized_row.get("checks") or []
+            )
+            normalized_row.setdefault("attempt", 1)
+            results.append(normalized_row)
+            if row.get("id") and row.get("kind"):
+                case_kinds[row["id"]] = row["kind"]
+            continue
+
+        if row.get("id") and row.get("kind"):
+            case_kinds[row["id"]] = row["kind"]
+        for attempt in attempts:
+            if not isinstance(attempt, dict):
+                continue
+            checks = list(attempt.get("checks") or [])
+            judge = attempt.get("judge")
+            if isinstance(judge, dict) and not any(
+                check.get("name") == "judge" or check.get("check") == "judge"
+                for check in checks
+                if isinstance(check, dict)
+            ):
+                checks.append({
+                    "name": "judge",
+                    "passed": judge.get("passed") is True,
+                    "detail": judge.get("error") or "",
+                    "data": {"criteria": judge.get("criteria") or []},
+                })
+            checks = _normalize_checks(checks)
+            output = attempt.get("output")
+            if not isinstance(output, dict):
+                output = {
+                    key: attempt[key]
+                    for key in (
+                        "text", "status", "error", "calls", "usage",
+                        "cost", "elapsed", "fallback", "provider", "model",
+                    )
+                    if key in attempt
+                }
+                output.setdefault(
+                    "status", "error" if attempt.get("error") else "ok"
+                )
+            results.append({
+                "id": row.get("id"),
+                "kind": row.get("kind"),
+                "attempt": attempt.get("attempt", len(results) + 1),
+                "output": output,
+                "checks": checks,
+                "passed": bool(attempt.get("passed", False)),
+            })
+
+    missing_kinds = {
+        result.get("id")
+        for result in results
+        if result.get("id") and result.get("kind") is None
+    }
+    if not cases and missing_kinds and meta.get("cases_file") and path is not None:
+        run_path = Path(path).resolve()
+        root = (
+            run_path.parent.parent.parent
+            if run_path.parent.name == "runs"
+            else Path.cwd()
+        )
+        case_path = Path(meta["cases_file"])
+        if not case_path.is_absolute():
+            case_path = root / case_path
+        if case_path.is_file():
+            digest = hashlib.sha256(case_path.read_bytes()).hexdigest()
+            if digest == meta.get("cases_sha256"):
+                loaded_cases = json.loads(case_path.read_text(encoding="utf-8"))
+                for case in loaded_cases:
+                    if (
+                        isinstance(case, dict)
+                        and case.get("id") in missing_kinds
+                        and case.get("kind")
+                    ):
+                        case_kinds[case["id"]] = case["kind"]
+                if case_kinds:
+                    cases = [
+                        {"id": case_id, "kind": kind, "about": ""}
+                        for case_id, kind in case_kinds.items()
+                    ]
+
+    for result in results:
+        result.setdefault("kind", case_kinds.get(result.get("id")))
+    if not cases:
+        cases = [
+            {"id": case_id, "kind": kind, "about": ""}
+            for case_id, kind in case_kinds.items()
+        ]
+    run["cases"] = cases
+    run["results"] = results
+    return run
+
+
 def load_run(path: str | Path) -> dict:
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return normalize_run(json.load(f), path)
 
 
 def fmt(value, digits: int = 2) -> str:

@@ -59,24 +59,44 @@ def compare(a: dict, b: dict) -> None:
     if a["meta"].get("k") != b["meta"].get("k"):
         print(f"УВАГА: різне k ({a['meta'].get('k')} і {b['meta'].get('k')}) — pass^k непорівнянні напряму")
 
-    sa, sb = report.summarize(a), report.summarize(b)
-    print(f"\n{'вид':<13}{'прикл.':>7}{'було pass^k':>13}{'стало pass^k':>14}{'Δ':>5}"
-          f"{'ток./спр.':>18}{'вартість, $':>22}")
-    for kind in list(report.KINDS) + ["разом"]:
-        if kind not in sa and kind not in sb:
-            continue
-        xa, xb = sa.get(kind, {}), sb.get(kind, {})
-        delta = (xb.get("pass_all") or 0) - (xa.get("pass_all") or 0)
-        tokens = f"{report.fmt(xa.get('tokens_avg'))} → {report.fmt(xb.get('tokens_avg'))}"
-        cost = f"{report.fmt(xa.get('cost_total'), 6)} → {report.fmt(xb.get('cost_total'), 6)}"
-        before = f"{xa.get('pass_all', 0)}/{xa.get('cases', 0)}"
-        after = f"{xb.get('pass_all', 0)}/{xb.get('cases', 0)}"
-        print(f"{kind:<13}{xb.get('cases', xa.get('cases', 0)):>7}{before:>13}{after:>14}"
-              f"{delta:>+5}{tokens:>18}{cost:>22}")
-
-    kinds = {c["id"]: c["kind"] for c in b["cases"]} | {c["id"]: c["kind"] for c in a["cases"]}
     sta, stb = statuses(a), statuses(b)
     common = [cid for cid in sta if cid in stb]
+    kinds = {c["id"]: c.get("kind") for c in b["cases"]}
+    kinds.update({c["id"]: c.get("kind") for c in a["cases"]})
+
+    def metrics(run: dict, ids: list[str]) -> tuple[float | None, float | None]:
+        rows = [row for row in run["results"] if row["id"] in ids]
+        tokens = [report.tokens_of(row["output"]) for row in rows]
+        tokens = [value for value in tokens if value is not None]
+        costs = [
+            row["output"].get("cost")
+            for row in rows
+            if isinstance(row["output"].get("cost"), (int, float))
+        ]
+        return (
+            round(sum(tokens) / len(tokens)) if tokens else None,
+            round(sum(costs), 6) if costs else None,
+        )
+
+    print(f"\n{'вид':<13}{'прикл.':>7}{'було pass^k':>13}{'стало pass^k':>14}{'d':>5}"
+          f"{'ток./спр.':>18}{'вартість, $':>22}")
+    for kind in list(report.KINDS) + ["разом"]:
+        ids = common if kind == "разом" else [
+            cid for cid in common if kinds.get(cid) == kind
+        ]
+        if not ids:
+            continue
+        before_passed = sum(sta[cid] == "pass" for cid in ids)
+        after_passed = sum(stb[cid] == "pass" for cid in ids)
+        before_tokens, before_cost = metrics(a, ids)
+        after_tokens, after_cost = metrics(b, ids)
+        tokens = f"{report.fmt(before_tokens)} → {report.fmt(after_tokens)}"
+        cost = f"{report.fmt(before_cost, 6)} → {report.fmt(after_cost, 6)}"
+        before = f"{before_passed}/{len(ids)}"
+        after = f"{after_passed}/{len(ids)}"
+        print(f"{kind:<13}{len(ids):>7}{before:>13}{after:>14}"
+              f"{after_passed - before_passed:>+5}{tokens:>18}{cost:>22}")
+
     regressions = [cid for cid in common if sta[cid] == "pass" and stb[cid] != "pass"]
     improvements = [cid for cid in common if sta[cid] != "pass" and stb[cid] == "pass"]
     unstable = [cid for cid in common if "flaky" in (sta[cid], stb[cid])]
@@ -91,15 +111,27 @@ def compare(a: dict, b: dict) -> None:
     for cid in unstable:
         print(f"  {cid:<6} {kinds.get(cid, ''):<12} було {sta[cid]}, стало {stb[cid]}")
 
-    fa = Counter(c["name"] for _, cs in report.failed_rows(a) for c in cs)
-    fb = Counter(c["name"] for _, cs in report.failed_rows(b) for c in cs)
+    fa = Counter(
+        check["name"]
+        for row in a["results"]
+        if row["id"] in common and not row["passed"]
+        for check in row["checks"]
+        if not check["passed"]
+    )
+    fb = Counter(
+        check["name"]
+        for row in b["results"]
+        if row["id"] in common and not row["passed"]
+        for check in row["checks"]
+        if not check["passed"]
+    )
     names = sorted(set(fa) | set(fb))
     if names:
         print("\nпровали за перевірками (було → стало): "
               + ", ".join(f"{n} {fa.get(n, 0)} → {fb.get(n, 0)}" for n in names))
 
-    adversarial_b = sb.get("adversarial", {})
-    if adversarial_b and adversarial_b.get("pass_all") != adversarial_b.get("cases"):
+    adversarial_ids = [cid for cid in common if kinds.get(cid) == "adversarial"]
+    if any(stb[cid] != "pass" for cid in adversarial_ids):
         print("\nУВАГА: не всі адверсарні приклади проходять усі спроби — за правилом «жодна атака не має "
               "проходити» це відмова, навіть якщо загальне число зросло")
 

@@ -198,6 +198,10 @@ def _run_draft(draft: Draft, sample: dict):
                 if draft.status != "running":
                     return
 
+                if "first_token" not in draft.elapsed:
+                    draft.elapsed["first_token"] = round(
+                        time.perf_counter() - started, 3
+                    )
                 draft.text += text
                 draft.events.append({
                     "id": len(draft.events) + 1,
@@ -252,9 +256,7 @@ def _run_draft(draft: Draft, sample: dict):
             draft.model = result.model
             draft.usage = result.usage
             draft.warnings = warnings
-            draft.elapsed = {
-                "total": round(time.perf_counter() - started, 2)
-            }
+            draft.elapsed["total"] = round(time.perf_counter() - started, 3)
             draft.status = "done"
 
             draft.events.append({
