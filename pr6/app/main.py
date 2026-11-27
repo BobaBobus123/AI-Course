@@ -22,10 +22,44 @@ async def index_page(request: Request):
 
 @app.get("/ask")
 async def ask_endpoint(
+    request: Request,
     q: str = Query(..., min_length=1, max_length=2000, description="Питання клієнта"),
+    category: str | None = None,
+    audience: str | None = None,
+    status: str | None = None,
+    product: str | None = None,
 ):
+    allowed_parameters = {"q", "category", "audience", "status", "product"}
+    unknown_parameters = set(request.query_params.keys()) - allowed_parameters
+    if unknown_parameters:
+        unknown = ", ".join(sorted(unknown_parameters))
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Невідомий параметр пошуку: {unknown}. "
+                "Дозволені фільтри: category, audience, status, product."
+            ),
+        )
+
+    clean_query = q.strip()
+    if not clean_query:
+        raise HTTPException(
+            status_code=422,
+            detail="Питання не може бути порожнім.",
+        )
+    filters = {
+        key: value.strip()
+        for key, value in {
+            "category": category,
+            "audience": audience,
+            "status": status,
+            "product": product,
+        }.items()
+        if value and value.strip()
+    }
+
     try:
-        return await run_in_threadpool(run_rag, q.strip())
+        return await run_in_threadpool(run_rag, clean_query, filters)
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=503,

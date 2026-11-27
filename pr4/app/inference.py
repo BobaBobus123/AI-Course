@@ -162,17 +162,22 @@ def trim_history_to_budget(
             anchor_indices.append(index)
             break
 
-    selected = set(anchor_indices)
-    selected_cost = estimate_messages_tokens(
-        [history[index] for index in anchor_indices]
-    )
-    # The order-number anchor takes priority over the history budget.
+    budget = max(0, available_budget)
+    selected = set()
+    selected_cost = 0
+    if anchor_indices:
+        anchor_cost = estimate_messages_tokens([history[anchor_indices[0]]])
+        if anchor_cost <= budget:
+            selected.update(anchor_indices)
+            selected_cost = anchor_cost
+        else:
+            anchor_user_index = None
     oldest_tail_index = anchor_user_index if anchor_user_index is not None else -1
     for index in range(len(history) - 1, oldest_tail_index, -1):
         if index in selected:
             continue
         message_cost = estimate_messages_tokens([history[index]])
-        if selected_cost + message_cost > max(0, available_budget):
+        if selected_cost + message_cost > budget:
             break
         selected.add(index)
         selected_cost += message_cost

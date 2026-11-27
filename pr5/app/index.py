@@ -1,4 +1,5 @@
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -32,8 +33,10 @@ def save_index(
     }
     with METADATA_FILE.open("w", encoding="utf-8") as file:
         json.dump(metadata, file, ensure_ascii=False, indent=2)
+    load_index.cache_clear()
 
 
+@lru_cache(maxsize=1)
 def load_index() -> tuple[np.ndarray, list[dict[str, Any]]]:
     if not INDEX_FILE.is_file() or not METADATA_FILE.is_file():
         raise FileNotFoundError(
@@ -82,17 +85,26 @@ def search_vector(
     if not chunks:
         return []
 
+    eligible_indices = [
+        index
+        for index, chunk in enumerate(chunks)
+        if matches_filters(chunk, filters)
+    ]
+    if not eligible_indices:
+        return []
+
     query_vec = np.asarray(embed_texts([query], is_query=True)[0], dtype=np.float32)
     if embeddings.shape[1] != query_vec.shape[0]:
         raise ValueError("Поточна модель повернула вектор іншого розміру, ніж індекс")
 
-    similarities = embeddings @ query_vec
-    ranked_indices = np.argsort(-similarities, kind="stable")
+    similarities = embeddings[eligible_indices] @ query_vec
+    ranked_positions = np.argsort(-similarities, kind="stable")
     results = []
-    for index in ranked_indices:
-        score = float(similarities[index])
+    for position in ranked_positions:
+        index = eligible_indices[position]
+        score = float(similarities[position])
         chunk = chunks[index]
-        if score < threshold or not matches_filters(chunk, filters):
+        if score < threshold:
             continue
         results.append(
             {

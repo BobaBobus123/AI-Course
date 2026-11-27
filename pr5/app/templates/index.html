@@ -53,6 +53,7 @@
             <label>Категорія <input id="filterCategory" type="text" placeholder="правила / faq"></label>
             <label>Аудиторія <input id="filterAudience" type="text" placeholder="клієнти / персонал"></label>
             <label>Статус <input id="filterStatus" type="text" placeholder="чинний / архів"></label>
+            <label>Товар <input id="filterProduct" type="text" placeholder="Оріон X2"></label>
             <label>Поріг схожості <input id="thresholdInput" type="number" value="{{ default_threshold }}" min="-1" max="1" step="0.05"></label>
         </div>
         <div id="message" role="status" aria-live="polite"></div>
@@ -95,7 +96,8 @@
                 score.textContent = `${scoreLabel}: ${result.score}`;
                 const source = document.createElement("span");
                 source.className = "source";
-                source.textContent = `Джерело: ${result.source}`;
+                const title = result.metadata && result.metadata.title;
+                source.textContent = `${title || result.source} — Джерело: ${result.source}`;
                 heading.append(score, source);
 
                 const text = document.createElement("div");
@@ -124,7 +126,8 @@
             for (const [parameter, elementId] of [
                 ["category", "filterCategory"],
                 ["audience", "filterAudience"],
-                ["status", "filterStatus"]
+                ["status", "filterStatus"],
+                ["product", "filterProduct"]
             ]) {
                 const value = document.getElementById(elementId).value.trim();
                 if (value) params.set(parameter, value);

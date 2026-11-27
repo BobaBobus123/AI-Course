@@ -1,7 +1,10 @@
+import os
+import re
+import secrets
 from pathlib import Path
 from typing import Dict, List, Literal, Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -21,7 +24,12 @@ app = FastAPI(
     version="1.0.0",
 )
 
-conversation_history: List[Dict[str, str]] = []
+conversation_histories: dict[str, List[Dict[str, str]]] = {}
+CONVERSATION_COOKIE = "pr4_conversation"
+_CONVERSATION_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
+SESSION_COOKIE_SECURE = (
+    os.getenv("SESSION_COOKIE_SECURE", "false").strip().casefold() == "true"
+)
 INDEX_TEMPLATE = Path(__file__).resolve().parent / "templates" / "index.html"
 
 
@@ -48,6 +56,21 @@ class ChatRequest(BaseModel):
         return normalized
 
 
+def _conversation_history(request: Request, response: Response) -> List[Dict[str, str]]:
+    conversation_id = request.cookies.get(CONVERSATION_COOKIE, "")
+    if not _CONVERSATION_ID_PATTERN.fullmatch(conversation_id):
+        conversation_id = secrets.token_urlsafe(32)
+        response.set_cookie(
+            key=CONVERSATION_COOKIE,
+            value=conversation_id,
+            httponly=True,
+            samesite="strict",
+            secure=SESSION_COOKIE_SECURE,
+            path="/",
+        )
+    return conversation_histories.setdefault(conversation_id, [])
+
+
 @app.get("/schema")
 async def get_schema_endpoint():
     """Повертає JSON Schema відповіді помічника для перевірки."""
@@ -55,19 +78,23 @@ async def get_schema_endpoint():
 
 
 @app.get("/history")
-async def get_history_endpoint():
-    """Повертає поточну серверну історію діалогу."""
+async def get_history_endpoint(request: Request, response: Response):
+    """Повертає історію лише поточної браузерної сесії."""
+    history = _conversation_history(request, response)
     return {
-        "messages_count": len(conversation_history),
-        "history": conversation_history,
+        "messages_count": len(history),
+        "history": history,
     }
 
 
 @app.post("/chat")
-async def chat_endpoint(payload: ChatRequest):
+async def chat_endpoint(
+    payload: ChatRequest, request: Request, response: Response
+):
+    history = _conversation_history(request, response)
     clean_query = payload.query.strip()
     result = generate_dialog_response(
-        history=conversation_history,
+        history=history,
         user_query=clean_query,
         temperature=(
             payload.temperature
@@ -84,7 +111,7 @@ async def chat_endpoint(payload: ChatRequest):
 
     if payload.mode == "context_engineering":
         assistant_text = result["response_text"]
-        conversation_history.extend(
+        history.extend(
             [
                 {"role": "user", "content": clean_query},
                 {"role": "assistant", "content": assistant_text},
@@ -95,8 +122,9 @@ async def chat_endpoint(payload: ChatRequest):
 
 
 @app.post("/reset")
-async def reset_history():
-    conversation_history.clear()
+async def reset_history(request: Request, response: Response):
+    history = _conversation_history(request, response)
+    history.clear()
     return {"status": "success", "message": "Історію діалогу очищено."}
 
 
