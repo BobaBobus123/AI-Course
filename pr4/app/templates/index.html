@@ -101,13 +101,15 @@
       <h2 id="metrics-heading">Результати та токени</h2>
       <dl>
         <div><dt>Тема</dt><dd id="topic">—</dd></div>
+        <div><dt>Модель</dt><dd id="model">—</dd></div>
         <div><dt>Цільовий відділ</dt><dd id="department">—</dd></div>
         <div><dt>Передача оператору</dt><dd id="escalation">—</dd></div>
         <div><dt>Відповідь за правилами</dt><dd id="rules-based">—</dd></div>
         <div><dt>Потрібне уточнення</dt><dd id="clarification">—</dd></div>
         <div><dt>Запит оператора</dt><dd id="human-request">—</dd></div>
         <div><dt>Номер замовлення</dt><dd id="order-number">—</dd></div>
-        <div><dt>Оцінка токенів запиту</dt><dd id="estimated-tokens">—</dd></div>
+        <div><dt>Сумарна оцінка промптів усіх спроб</dt><dd id="estimated-tokens">—</dd></div>
+        <div><dt>Максимальна оцінка промпту за спробу / бюджет</dt><dd id="prompt-budget">—</dd></div>
         <div><dt>Фактичні токени промпту</dt><dd id="prompt-tokens">—</dd></div>
         <div><dt>Токени відповіді</dt><dd id="completion-tokens">—</dd></div>
         <div><dt>Усього токенів</dt><dd id="total-tokens">—</dd></div>
@@ -148,6 +150,7 @@
         const card = result.parsed_data;
         const tokens = result.tokens || {};
         setText("answer", result.response_text);
+        setText("model", result.model);
         setText("topic", card && card.topic);
         setText("department", card && card.target_department);
         setText("escalation", card ? (card.escalate_to_operator ? "Так" : "Ні") : "Не визначається у fuzzy query");
@@ -156,6 +159,8 @@
         setText("human-request", card ? (card.customer_requests_human ? "Так" : "Ні") : null);
         setText("order-number", card && card.order_number);
         setText("estimated-tokens", tokens.estimated_prompt_tokens);
+        setText("prompt-budget",
+          `${tokens.estimated_prompt_tokens_max ?? "—"} / ${result.token_budget ?? "—"}`);
         setText("prompt-tokens", tokens.prompt_tokens);
         setText("completion-tokens", tokens.completion_tokens);
         setText("total-tokens", tokens.total_tokens);

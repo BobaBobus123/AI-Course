@@ -1,37 +1,38 @@
-import os
 from pathlib import Path
-from dotenv import load_dotenv
-from openai import OpenAI
-from pydantic import BaseModel, Field
 
-env_path = Path(__file__).resolve().parent / '.env'
-load_dotenv(dotenv_path=env_path)
+env_path = Path(__file__).resolve().parent / ".env"
 
-API_KEY = os.getenv("LLM_API_KEY")
-BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-2.5-flash")
-
-print(f"[*] Перевірка конфігурації для ПР4...")
+print("[*] Перевірка конфігурації для ПР4...")
 print(f" - Шлях до .env: {env_path} (існує: {env_path.exists()})")
-print(f" - Модель: {MODEL_NAME}")
-print(f" - API Key знайдено: {bool(API_KEY)}")
-
-if not API_KEY:
-    print("[X] Помилка: API ключ не знайдено у файлі .env!")
-    exit(1)
-
-class TestSchema(BaseModel):
-    status: str = Field(description="Статус перевірки")
-    code: int = Field(description="Числовий код")
 
 try:
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    completion = client.beta.chat.completions.parse(
-        model=MODEL_NAME,
-        messages=[{"role": "user", "content": "Поверни статус 'OK' та код 200"}],
-        response_format=TestSchema
+    from fastapi import HTTPException
+
+    from app.inference import API_KEY, MODEL_NAME, generate_dialog_response
+
+    if not API_KEY:
+        print("[X] Помилка: API ключ не знайдено у файлі .env!")
+        raise SystemExit(1)
+
+    print(f" - Модель: {MODEL_NAME}")
+    print(" - API Key знайдено: True")
+    result = generate_dialog_response(
+        history=[],
+        user_query="Яка комісія за післяплату?",
+        mode="context_engineering",
     )
-    print(f"[OK] З'єднання з Gemini API та Structured Output працюють успішно!")
-    print(f" - Відповідь моделі: {completion.choices[0].message.parsed}")
-except Exception as e:
-    print(f"[X] Помилка підключення або підтримки Structured Output: {e}")
+    if not result["schema_valid"]:
+        print("[X] API відповів, але модель не повернула валідну картку.")
+        print(f" - Спроб валідації: {result['validation']['attempts']}")
+        raise SystemExit(1)
+
+    print("[OK] NVIDIA API працює; відповідь пройшла Pydantic-валідацію.")
+    print(f" - Відповідь: {result['response_text']}")
+except HTTPException as error:
+    print(f"[X] Помилка NVIDIA API: HTTP {error.status_code}: {error.detail}")
+    raise SystemExit(1)
+except SystemExit:
+    raise
+except Exception as error:
+    print(f"[X] Помилка перевірки NVIDIA API ({type(error).__name__}): {error}")
+    raise SystemExit(1)

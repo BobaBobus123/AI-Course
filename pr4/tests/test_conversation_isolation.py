@@ -121,6 +121,25 @@ class ConversationIsolationTests(unittest.TestCase):
         self.assertEqual(first_history["history"], [])
         self.assertEqual(second_history["history"][0]["content"], "Очистити")
 
+    def test_chat_response_includes_model_name(self):
+        with patch.object(
+            main,
+            "generate_dialog_response",
+            return_value={
+                "model": "test-model",
+                "response_text": "Вітаю!",
+            },
+        ):
+            result = asyncio.run(
+                main.chat_endpoint(
+                    main.ChatRequest(query="Вітаю!"),
+                    make_request(),
+                    Response(),
+                )
+            )
+
+        self.assertEqual(result["model"], "test-model")
+
 
 if __name__ == "__main__":
     unittest.main()

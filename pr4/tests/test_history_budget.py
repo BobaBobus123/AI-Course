@@ -3,7 +3,13 @@ import unittest
 
 os.environ["LLM_API_KEY"] = "test-key"
 
-from app.inference import estimate_messages_tokens, trim_history_to_budget
+from fastapi import HTTPException
+
+from app.inference import (
+    assemble_messages,
+    estimate_messages_tokens,
+    trim_history_to_budget,
+)
 
 
 class HistoryBudgetTests(unittest.TestCase):
@@ -35,6 +41,36 @@ class HistoryBudgetTests(unittest.TestCase):
         self.assertLessEqual(estimate_messages_tokens(kept), budget - 1)
         self.assertIn(history[0], kept)
         self.assertGreaterEqual(dropped, 0)
+
+    def test_assembled_context_includes_history_within_configured_budget(self):
+        history = [
+            {"role": "user", "content": "Моє замовлення ORD-12345."},
+            {"role": "assistant", "content": "Зрозумів номер замовлення."},
+            {"role": "user", "content": "Отримав його позавчора."},
+            {"role": "assistant", "content": "Дякую за уточнення."},
+        ]
+
+        messages, metadata = assemble_messages(
+            history=history,
+            user_query="Що мені потрібно надати?",
+            mode="context_engineering",
+            token_budget=4000,
+        )
+
+        self.assertLessEqual(estimate_messages_tokens(messages), 4000)
+        self.assertEqual(metadata["history_messages_kept"], len(history))
+        self.assertEqual(metadata["token_budget"], 4000)
+
+    def test_required_prompt_larger_than_budget_is_rejected(self):
+        with self.assertRaises(HTTPException) as raised:
+            assemble_messages(
+                history=[],
+                user_query="Питання",
+                mode="context_engineering",
+                token_budget=300,
+            )
+
+        self.assertEqual(raised.exception.status_code, 422)
 
 
 if __name__ == "__main__":

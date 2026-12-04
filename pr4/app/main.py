@@ -35,7 +35,7 @@ INDEX_TEMPLATE = Path(__file__).resolve().parent / "templates" / "index.html"
 
 class ChatRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000, description="Повідомлення клієнта")
-    temperature: Optional[float] = Field(default=DEFAULT_TEMPERATURE, ge=0.0, le=1.5)
+    temperature: Optional[float] = Field(default=DEFAULT_TEMPERATURE, ge=0.0, le=1.0)
     mode: Literal["fuzzy_query", "structured_prompt", "context_engineering"] = Field(
         default="context_engineering",
         description="Рівень керування контекстом",
