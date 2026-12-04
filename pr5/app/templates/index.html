@@ -120,7 +120,7 @@
             message.textContent = "Шукаємо…";
             const params = new URLSearchParams({
                 q: query,
-                top_k: "5",
+                top_k: "{{ default_top_k }}",
                 threshold: document.getElementById("thresholdInput").value
             });
             for (const [parameter, elementId] of [

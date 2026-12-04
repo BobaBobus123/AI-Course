@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 from typing import Any
 
 from rank_bm25 import BM25Okapi
@@ -29,6 +30,11 @@ def tokenize(text: str) -> list[str]:
     ]
 
 
+@lru_cache(maxsize=32)
+def _build_bm25(corpus: tuple[tuple[str, ...], ...]) -> BM25Okapi:
+    return BM25Okapi([list(document) for document in corpus])
+
+
 def search_bm25(
     query: str, top_k: int = 5, filters: dict[str, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -43,8 +49,10 @@ def search_bm25(
     if not chunks:
         return []
 
-    tokenized_corpus = [tokenize(chunk["text"]) for chunk in chunks]
-    bm25 = BM25Okapi(tokenized_corpus)
+    tokenized_corpus = tuple(
+        tuple(tokenize(chunk["text"])) for chunk in chunks
+    )
+    bm25 = _build_bm25(tokenized_corpus)
     scores = bm25.get_scores(query_tokens)
     ranked_indices = sorted(range(len(scores)), key=lambda index: scores[index], reverse=True)
 

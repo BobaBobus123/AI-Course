@@ -1,0 +1,90 @@
+[
+  {
+    "id": "q01",
+    "split": "development",
+    "query": "Від якої суми доставка у відділення безкоштовна?",
+    "expected_source": "правила-доставка.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q02",
+    "split": "development",
+    "query": "Скільки робочих днів займає кур'єрська доставка?",
+    "expected_source": "правила-доставка.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q03",
+    "split": "development",
+    "query": "За скільки днів можна повернути товар належної якості?",
+    "expected_source": "правила-повернення.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q04",
+    "split": "development",
+    "query": "Який гарантійний строк у роутера Альтаїр?",
+    "expected_source": "гарантія-загальні-умови.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q05",
+    "split": "development",
+    "query": "Як відновити доступ, якщо забув пароль від акаунта?",
+    "expected_source": "faq-акаунт-і-замовлення.md",
+    "filters": {"audience": "клієнти", "status": "чинний", "category": "faq"}
+  },
+  {
+    "id": "q06",
+    "split": "development",
+    "query": "До якої Wi-Fi мережі підключати робот-пилосос Сіріус R10?",
+    "expected_source": "інструкція-робот-пилосос-сіріус-r10.md",
+    "filters": {
+      "audience": "клієнти",
+      "status": "чинний",
+      "product": "Сіріус R10"
+    }
+  },
+  {
+    "id": "q07",
+    "split": "development",
+    "query": "Яка адреса сервісного центру у Львові?",
+    "expected_source": "сервісні-центри.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q08",
+    "split": "development",
+    "query": "Коли бонуси за замовлення стають доступними для використання?",
+    "expected_source": "програма-лояльності-зірки.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q09",
+    "split": "validation",
+    "query": "Як зберігаються паролі клієнтів і чи просить магазин повний номер картки?",
+    "expected_source": "політика-конфіденційності.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q10",
+    "split": "validation",
+    "query": "Скільки днів посилка чекає у відділенні перевізника?",
+    "expected_source": "faq-доставка-і-відстеження.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q11",
+    "split": "validation",
+    "query": "Які способи оплати доступні під час оформлення замовлення?",
+    "expected_source": "правила-оплата.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q12",
+    "split": "validation",
+    "query": "Що може обрати покупець, якщо товар має виробничий дефект у перші 14 днів?",
+    "expected_source": "правила-повернення.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  }
+]
