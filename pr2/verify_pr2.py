@@ -38,27 +38,42 @@ def run_eval_images():
     image_entries = {k: v for k, v in expected_data.items() if not k.startswith("_")}
     assert len(image_entries) >= 5, f"Має бути >= 5 прикладів у expected.json, знайдено {len(image_entries)}"
 
-    print(f"\n--- Прогін набору оцінювання ({len(image_entries)} прикладів) ---")
+    print(f"\n--- Прогін набору оцінювання ({len(image_entries)} зображень) ---")
+    class_matches = {threshold: 0 for threshold in (0.25, 0.50, 0.75)}
     for img_name, meta in image_entries.items():
         candidates = [EVAL_DIR / img_name, EVAL_DIR / "images" / img_name, BASE_DIR / img_name]
         img_path = next((p for p in candidates if p.exists()), None)
-        expected_cls = meta.get("expected_objects", [])
-
         if img_path is None:
-            print(f" [i] {img_name}: очікується {expected_cls} (запис у JSON валідний)")
-            continue
+            raise FileNotFoundError(f"Зображення з expected.json не знайдено: {img_name}")
 
         raw_bytes = img_path.read_bytes()
-        res_025 = detect(raw_bytes, conf_threshold=0.25)
-        res_050 = detect(raw_bytes, conf_threshold=0.50)
-        res_075 = detect(raw_bytes, conf_threshold=0.75)
+        expected_classes = set(meta.get("expected_objects", []))
+        minimum_count = int(meta.get("expected_min_count", 0))
+        for threshold in class_matches:
+            result = detect(raw_bytes, conf_threshold=threshold)
+            detections = result["detections"]
+            found_classes = {d["class"] for d in detections}
+            class_match = found_classes == expected_classes
+            class_matches[threshold] += int(class_match)
+            expected_detections = sum(
+                d["class"] in expected_classes for d in detections
+            )
+            count_ok = expected_detections >= minimum_count
+            duplicate_count = max(0, expected_detections - minimum_count)
+            found = [
+                f"{d['class']}({d['confidence']:.2f})" for d in detections
+            ]
+            print(
+                f" [{threshold:.2f}] {img_name} | ground truth={sorted(expected_classes)} | "
+                f"detected={found} | class_set_match={class_match} | "
+                f"minimum_count_ok={count_ok} | duplicate_excess={duplicate_count} | "
+                f"time={result['inference_time_ms']} ms"
+            )
 
-        found_050 = [f"{d['class']}({d['confidence']:.2f})" for d in res_050["detections"]]
+    for threshold, matches in class_matches.items():
         print(
-            f" [OK] {img_name} | Очікувалось: {expected_cls} | "
-            f"Знайдено (conf=0.5): {found_050} | "
-            f"Кількість (0.25/0.50/0.75): {res_025['count']}/{res_050['count']}/{res_075['count']} | "
-            f"Час: {res_050['inference_time_ms']} мс"
+            f"Image-level exact class-set accuracy at conf={threshold:.2f}: "
+            f"{matches}/{len(image_entries)}"
         )
 
 
@@ -109,7 +124,10 @@ def test_all():
     print("5. Перевірка набору прикладів eval/expected.json...")
     run_eval_images()
 
-    print("\nВсі критерії ПР2 виконано на 100%! Можна здавати на 5 балів.")
+    print(
+        "\nПрогін завершено. Метрика порівнює лише наявність класів на зображенні; "
+        "для точності рамок потрібні розмічені bounding boxes."
+    )
 
 
 if __name__ == "__main__":
