@@ -13,6 +13,7 @@ class ProviderErrorTests(unittest.TestCase):
         message = _provider_error_message(401)
         self.assertIn("API-ключ", message)
         self.assertIn("LLM_API_KEY", message)
+        self.assertIn("NVIDIA_API_KEY", message)
 
     def test_missing_model_errors_are_actionable(self):
         message = _provider_error_message(404)

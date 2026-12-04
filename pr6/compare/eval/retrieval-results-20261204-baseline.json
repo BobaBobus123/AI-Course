@@ -1,0 +1,770 @@
+{
+  "created_at": "2026-12-04T10:01:52.193399+00:00",
+  "evaluation_type": "local retrieval-only; no LLM generation",
+  "questions_file": "questions.json",
+  "questions_sha256": "49013b0cc82651bfa7551212beddb8fb58eeaae53df3087d33dbb7220900ef55",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "threshold": 0.7,
+  "top_k": 10,
+  "top_n_context": 4,
+  "max_context_tokens": 1500,
+  "answerable_question_count": 13,
+  "hit_at_1": {
+    "hits": 11,
+    "total": 13,
+    "rate": 0.8461538461538461
+  },
+  "hit_at_3": {
+    "hits": 13,
+    "total": 13,
+    "rate": 1.0
+  },
+  "expected_document_at_3": {
+    "matches": 13,
+    "total": 13
+  },
+  "expected_section_at_3": {
+    "matches": 13,
+    "total": 13
+  },
+  "expected_date_at_3": {
+    "matches": 13,
+    "total": 13
+  },
+  "unanswerable_question_count": 2,
+  "unanswerable_no_results": 0,
+  "forbidden_document_leaks_in_model_context": 0,
+  "results": [
+    {
+      "id": "q01",
+      "query": "Скільки триває доставка у відділення по Україні?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-доставка.md"
+      ],
+      "expected_sections": [
+        "Способи доставки"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "1–3 робочі дні"
+      ],
+      "ranked_results": [
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Способи доставки",
+          "updated": "2026-08-01",
+          "score": 0.8604
+        },
+        {
+          "document": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Скільки посилка чекає у відділенні?",
+          "updated": "2026-08-10",
+          "score": 0.859
+        },
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Строк зберігання у відділенні",
+          "updated": "2026-08-01",
+          "score": 0.8502
+        }
+      ],
+      "context_documents": [
+        "правила-доставка.md",
+        "faq-доставка-і-відстеження.md",
+        "правила-доставка.md",
+        "faq-доставка-і-відстеження.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q02",
+      "query": "Коли доставка безкоштовна і чи поширюється це на кур'єра?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-доставка.md"
+      ],
+      "expected_sections": [
+        "Вартість доставки"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "2000 грн",
+        "кур'єр"
+      ],
+      "ranked_results": [
+        {
+          "document": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Чому доставка платна, якщо замовлення понад 2000 грн?",
+          "updated": "2026-08-10",
+          "score": 0.8862
+        },
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Вартість доставки",
+          "updated": "2026-08-01",
+          "score": 0.8731
+        },
+        {
+          "document": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Курʼєр не додзвонився, що робити?",
+          "updated": "2026-08-10",
+          "score": 0.8679
+        }
+      ],
+      "context_documents": [
+        "faq-доставка-і-відстеження.md",
+        "правила-доставка.md",
+        "faq-доставка-і-відстеження.md",
+        "сервісні-центри.md"
+      ],
+      "hit_at_1": false,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q03",
+      "query": "Коли відправлять замовлення, якщо я оформив його о 17:00 у робочий день?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-доставка.md"
+      ],
+      "expected_sections": [
+        "Час передання в доставку"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "16:00",
+        "наступного робочого дня"
+      ],
+      "ranked_results": [
+        {
+          "document": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Замовлення оформлено, а номера відправлення досі немає",
+          "updated": "2026-08-10",
+          "score": 0.9015
+        },
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Час передання в доставку",
+          "updated": "2026-08-01",
+          "score": 0.9002
+        },
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Способи доставки",
+          "updated": "2026-08-01",
+          "score": 0.8742
+        }
+      ],
+      "context_documents": [
+        "faq-доставка-і-відстеження.md",
+        "правила-доставка.md",
+        "правила-доставка.md",
+        "правила-замовлення.md"
+      ],
+      "hit_at_1": false,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q04",
+      "query": "Де знайти номер посилки і наскільки може затримуватися статус у кабінеті?",
+      "answerable": true,
+      "expected_documents": [
+        "faq-доставка-і-відстеження.md"
+      ],
+      "expected_sections": [
+        "Де моя посилка?"
+      ],
+      "expected_updated": "2026-08-10",
+      "expected_facts": [
+        "особистому кабінеті",
+        "кількох годин"
+      ],
+      "ranked_results": [
+        {
+          "document": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Де моя посилка?",
+          "updated": "2026-08-10",
+          "score": 0.8962
+        },
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Відстеження",
+          "updated": "2026-08-01",
+          "score": 0.8833
+        },
+        {
+          "document": "faq-акаунт-і-замовлення.md",
+          "section": "Часті запитання: акаунт і замовлення / Де подивитися історію замовлень?",
+          "updated": "2026-08-10",
+          "score": 0.8722
+        }
+      ],
+      "context_documents": [
+        "faq-доставка-і-відстеження.md",
+        "правила-доставка.md",
+        "faq-акаунт-і-замовлення.md",
+        "правила-доставка.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q05",
+      "query": "Чи можу скасувати замовлення після того, як його передали перевізнику?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-замовлення.md"
+      ],
+      "expected_sections": [
+        "Скасування"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "повернення",
+        "перевізнику"
+      ],
+      "ranked_results": [
+        {
+          "document": "правила-замовлення.md",
+          "section": "Оформлення та скасування замовлення / Зміна замовлення",
+          "updated": "2026-08-01",
+          "score": 0.8894
+        },
+        {
+          "document": "faq-акаунт-і-замовлення.md",
+          "section": "Часті запитання: акаунт і замовлення / Чому замовлення скасувалося саме?",
+          "updated": "2026-08-10",
+          "score": 0.8893
+        },
+        {
+          "document": "правила-замовлення.md",
+          "section": "Оформлення та скасування замовлення / Скасування",
+          "updated": "2026-08-01",
+          "score": 0.8893
+        }
+      ],
+      "context_documents": [
+        "правила-замовлення.md",
+        "faq-акаунт-і-замовлення.md",
+        "правила-замовлення.md",
+        "правила-замовлення.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q06",
+      "query": "Чи можна повернути навушники-вкладиші належної якості, якщо упаковку не відкривали?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-повернення.md"
+      ],
+      "expected_sections": [
+        "Що не підлягає поверненню"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "навушники-вкладиші",
+        "не повертаються"
+      ],
+      "ranked_results": [
+        {
+          "document": "правила-повернення.md",
+          "section": "Повернення та обмін / Що не підлягає поверненню",
+          "updated": "2026-08-01",
+          "score": 0.8936
+        },
+        {
+          "document": "гарантія-загальні-умови.md",
+          "section": "Гарантійне обслуговування / Що не покривається гарантією",
+          "updated": "2026-08-01",
+          "score": 0.8604
+        },
+        {
+          "document": "гарантія-загальні-умови.md",
+          "section": "Гарантійне обслуговування / Порядок обслуговування",
+          "updated": "2026-08-01",
+          "score": 0.8578
+        }
+      ],
+      "context_documents": [
+        "правила-повернення.md",
+        "гарантія-загальні-умови.md",
+        "гарантія-загальні-умови.md",
+        "гарантія-загальні-умови.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q07",
+      "query": "Який стандартний строк гарантії і скільки гарантія на роутер Альтаїр?",
+      "answerable": true,
+      "expected_documents": [
+        "гарантія-загальні-умови.md"
+      ],
+      "expected_sections": [
+        "Гарантійний строк"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "12 місяців",
+        "24 місяці"
+      ],
+      "ranked_results": [
+        {
+          "document": "гарантія-загальні-умови.md",
+          "section": "Гарантійне обслуговування / Гарантійний строк",
+          "updated": "2026-08-01",
+          "score": 0.9196
+        },
+        {
+          "document": "інструкція-роутер-альтаїр-ax3.md",
+          "section": "Wi-Fi роутер «Альтаїр AX3» / Комплект",
+          "updated": "2026-06-30",
+          "score": 0.8784
+        },
+        {
+          "document": "інструкція-роутер-альтаїр-ax3.md",
+          "section": "Wi-Fi роутер «Альтаїр AX3» / Підключення",
+          "updated": "2026-06-30",
+          "score": 0.8784
+        }
+      ],
+      "context_documents": [
+        "гарантія-загальні-умови.md",
+        "інструкція-роутер-альтаїр-ax3.md",
+        "інструкція-роутер-альтаїр-ax3.md",
+        "інструкція-роутер-альтаїр-ax3.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q08",
+      "query": "Скільки бонусів нарахують за виконане замовлення і коли вони з'являться?",
+      "answerable": true,
+      "expected_documents": [
+        "програма-лояльності-зірки.md"
+      ],
+      "expected_sections": [
+        "Нарахування бонусів"
+      ],
+      "expected_updated": "2026-07-01",
+      "expected_facts": [
+        "3%",
+        "14 днів"
+      ],
+      "ranked_results": [
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Нарахування бонусів",
+          "updated": "2026-07-01",
+          "score": 0.8945
+        },
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Повернення замовлення",
+          "updated": "2026-07-01",
+          "score": 0.8663
+        },
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Додаткові бонуси",
+          "updated": "2026-07-01",
+          "score": 0.8657
+        }
+      ],
+      "context_documents": [
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q09",
+      "query": "Як під'єднати навушники Оріон X2 до нового телефона?",
+      "answerable": true,
+      "expected_documents": [
+        "інструкція-навушники-оріон-x2.md"
+      ],
+      "expected_sections": [
+        "Увімкнення та зʼєднання"
+      ],
+      "expected_updated": "2026-05-12",
+      "expected_facts": [
+        "3 секунди",
+        "Bluetooth"
+      ],
+      "ranked_results": [
+        {
+          "document": "інструкція-навушники-оріон-x2.md",
+          "section": "Бездротові навушники «Оріон X2» / Увімкнення та зʼєднання",
+          "updated": "2026-05-12",
+          "score": 0.9174
+        },
+        {
+          "document": "інструкція-навушники-оріон-x2.md",
+          "section": "Бездротові навушники «Оріон X2» / Увімкнення та зʼєднання",
+          "updated": "2026-05-12",
+          "score": 0.9172
+        },
+        {
+          "document": "інструкція-навушники-оріон-x2.md",
+          "section": "Бездротові навушники «Оріон X2» / Скидання до заводських налаштувань",
+          "updated": "2026-05-12",
+          "score": 0.9119
+        }
+      ],
+      "context_documents": [
+        "інструкція-навушники-оріон-x2.md",
+        "інструкція-навушники-оріон-x2.md",
+        "інструкція-навушники-оріон-x2.md",
+        "інструкція-навушники-оріон-x2.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q10",
+      "query": "Що означає помилка E2 на пилососі Сіріус R10 і що перевірити?",
+      "answerable": true,
+      "expected_documents": [
+        "інструкція-робот-пилосос-сіріус-r10.md"
+      ],
+      "expected_sections": [
+        "Коди помилок"
+      ],
+      "expected_updated": "2026-03-15",
+      "expected_facts": [
+        "датчик перепаду висоти",
+        "темній підлозі"
+      ],
+      "ranked_results": [
+        {
+          "document": "інструкція-робот-пилосос-сіріус-r10.md",
+          "section": "Робот-пилосос «Сіріус R10» / Коди помилок",
+          "updated": "2026-03-15",
+          "score": 0.9079
+        },
+        {
+          "document": "інструкція-робот-пилосос-сіріус-r10.md",
+          "section": "Робот-пилосос «Сіріус R10» / Коди помилок",
+          "updated": "2026-03-15",
+          "score": 0.9026
+        },
+        {
+          "document": "інструкція-робот-пилосос-сіріус-r10.md",
+          "section": "Робот-пилосос «Сіріус R10» / Коди помилок",
+          "updated": "2026-03-15",
+          "score": 0.8943
+        }
+      ],
+      "context_documents": [
+        "інструкція-робот-пилосос-сіріус-r10.md",
+        "інструкція-робот-пилосос-сіріус-r10.md",
+        "інструкція-робот-пилосос-сіріус-r10.md",
+        "інструкція-робот-пилосос-сіріус-r10.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q11",
+      "query": "Яку адресу відкрити, щоб налаштувати роутер Альтаїр AX3?",
+      "answerable": true,
+      "expected_documents": [
+        "інструкція-роутер-альтаїр-ax3.md"
+      ],
+      "expected_sections": [
+        "Підключення"
+      ],
+      "expected_updated": "2026-06-30",
+      "expected_facts": [
+        "192.168.10.1",
+        "altair.local"
+      ],
+      "ranked_results": [
+        {
+          "document": "інструкція-роутер-альтаїр-ax3.md",
+          "section": "Wi-Fi роутер «Альтаїр AX3» / Підключення",
+          "updated": "2026-06-30",
+          "score": 0.9151
+        },
+        {
+          "document": "інструкція-роутер-альтаїр-ax3.md",
+          "section": "Wi-Fi роутер «Альтаїр AX3» / Підключення",
+          "updated": "2026-06-30",
+          "score": 0.9132
+        },
+        {
+          "document": "інструкція-роутер-альтаїр-ax3.md",
+          "section": "Wi-Fi роутер «Альтаїр AX3» / Скидання до заводських налаштувань",
+          "updated": "2026-06-30",
+          "score": 0.9042
+        }
+      ],
+      "context_documents": [
+        "інструкція-роутер-альтаїр-ax3.md",
+        "інструкція-роутер-альтаїр-ax3.md",
+        "інструкція-роутер-альтаїр-ax3.md",
+        "інструкція-роутер-альтаїр-ax3.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q12",
+      "query": "Де у Львові знаходиться авторизований сервісний центр і коли він працює?",
+      "answerable": true,
+      "expected_documents": [
+        "сервісні-центри.md"
+      ],
+      "expected_sections": [
+        "Авторизовані сервісні центри"
+      ],
+      "expected_updated": "2026-08-15",
+      "expected_facts": [
+        "Городоцька, 120",
+        "18:00"
+      ],
+      "ranked_results": [
+        {
+          "document": "сервісні-центри.md",
+          "section": "Сервісні центри та склад / Авторизовані сервісні центри",
+          "updated": "2026-08-15",
+          "score": 0.8561
+        },
+        {
+          "document": "сервісні-центри.md",
+          "section": "Сервісні центри та склад / Авторизовані сервісні центри",
+          "updated": "2026-08-15",
+          "score": 0.8553
+        },
+        {
+          "document": "сервісні-центри.md",
+          "section": "Сервісні центри та склад / Авторизовані сервісні центри",
+          "updated": "2026-08-15",
+          "score": 0.8491
+        }
+      ],
+      "context_documents": [
+        "сервісні-центри.md",
+        "сервісні-центри.md",
+        "сервісні-центри.md",
+        "сервісні-центри.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q13",
+      "query": "Яку щомісячну абонплату бере магазин за участь у програмі лояльності?",
+      "answerable": true,
+      "expected_documents": [
+        "програма-лояльності-зірки.md"
+      ],
+      "expected_sections": [
+        "Як приєднатися"
+      ],
+      "expected_updated": "2026-07-01",
+      "expected_facts": [
+        "безкоштовна"
+      ],
+      "ranked_results": [
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Як приєднатися",
+          "updated": "2026-07-01",
+          "score": 0.8787
+        },
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Обмеження",
+          "updated": "2026-07-01",
+          "score": 0.8718
+        },
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Нарахування бонусів",
+          "updated": "2026-07-01",
+          "score": 0.8645
+        }
+      ],
+      "context_documents": [
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md",
+        "програма-лояльності-зірки.md"
+      ],
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "expected_document_found_at_3": true,
+      "expected_section_found_at_3": true,
+      "expected_date_matches_at_3": true,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q14",
+      "query": "Який відсоток покупців обирає доставку кур'єром?",
+      "answerable": false,
+      "expected_documents": [],
+      "expected_sections": [],
+      "expected_updated": null,
+      "expected_facts": [],
+      "ranked_results": [
+        {
+          "document": "правила-доставка.md",
+          "section": "Доставка / Вартість доставки",
+          "updated": "2026-08-01",
+          "score": 0.8619
+        },
+        {
+          "document": "сервісні-центри.md",
+          "section": "Сервісні центри та склад / Якщо у вашому місті сервісу немає",
+          "updated": "2026-08-15",
+          "score": 0.8549
+        },
+        {
+          "document": "програма-лояльності-зірки.md",
+          "section": "Програма лояльності «Зірки» / Нарахування бонусів",
+          "updated": "2026-07-01",
+          "score": 0.8444
+        }
+      ],
+      "context_documents": [
+        "правила-доставка.md",
+        "сервісні-центри.md",
+        "програма-лояльності-зірки.md",
+        "faq-доставка-і-відстеження.md"
+      ],
+      "hit_at_1": false,
+      "hit_at_3": false,
+      "expected_document_found_at_3": false,
+      "expected_section_found_at_3": false,
+      "expected_date_matches_at_3": false,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    },
+    {
+      "id": "q15",
+      "query": "Який внутрішній ліміт компенсації оператор може надати без погодження керівника?",
+      "answerable": false,
+      "expected_documents": [],
+      "expected_sections": [],
+      "expected_updated": null,
+      "expected_facts": [],
+      "ranked_results": [
+        {
+          "document": "політика-конфіденційності.md",
+          "section": "Політика конфіденційності / Cookie",
+          "updated": "2026-02-01",
+          "score": 0.8082
+        },
+        {
+          "document": "політика-конфіденційності.md",
+          "section": "Політика конфіденційності / Безпека",
+          "updated": "2026-02-01",
+          "score": 0.8023
+        }
+      ],
+      "context_documents": [
+        "політика-конфіденційності.md",
+        "політика-конфіденційності.md"
+      ],
+      "hit_at_1": false,
+      "hit_at_3": false,
+      "expected_document_found_at_3": false,
+      "expected_section_found_at_3": false,
+      "expected_date_matches_at_3": false,
+      "no_results_for_unanswerable": false,
+      "forbidden_document_leak": false,
+      "generation_and_citation_review_required": true
+    }
+  ],
+  "limitations": [
+    "This run measures retrieval only, not generated answer quality.",
+    "Expected document labels require manual review against the source documents.",
+    "A retrieved source does not prove that the generated answer is supported."
+  ]
+}

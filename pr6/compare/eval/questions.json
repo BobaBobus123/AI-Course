@@ -1,0 +1,138 @@
+[
+  {
+    "id": "q01",
+    "query": "Скільки триває доставка у відділення по Україні?",
+    "answerable": true,
+    "expected_documents": ["правила-доставка.md"],
+    "expected_sections": ["Способи доставки"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["1–3 робочі дні"]
+  },
+  {
+    "id": "q02",
+    "query": "Коли доставка безкоштовна і чи поширюється це на кур'єра?",
+    "answerable": true,
+    "expected_documents": ["правила-доставка.md"],
+    "expected_sections": ["Вартість доставки"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["2000 грн", "кур'єр"]
+  },
+  {
+    "id": "q03",
+    "query": "Коли відправлять замовлення, якщо я оформив його о 17:00 у робочий день?",
+    "answerable": true,
+    "expected_documents": ["правила-доставка.md"],
+    "expected_sections": ["Час передання в доставку"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["16:00", "наступного робочого дня"]
+  },
+  {
+    "id": "q04",
+    "query": "Де знайти номер посилки і наскільки може затримуватися статус у кабінеті?",
+    "answerable": true,
+    "expected_documents": ["faq-доставка-і-відстеження.md"],
+    "expected_sections": ["Де моя посилка?"],
+    "expected_updated": "2026-08-10",
+    "expected_facts": ["особистому кабінеті", "кількох годин"]
+  },
+  {
+    "id": "q05",
+    "query": "Чи можу скасувати замовлення після того, як його передали перевізнику?",
+    "answerable": true,
+    "expected_documents": ["правила-замовлення.md"],
+    "expected_sections": ["Скасування"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["повернення", "перевізнику"]
+  },
+  {
+    "id": "q06",
+    "query": "Чи можна повернути навушники-вкладиші належної якості, якщо упаковку не відкривали?",
+    "answerable": true,
+    "expected_documents": ["правила-повернення.md"],
+    "expected_sections": ["Що не підлягає поверненню"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["навушники-вкладиші", "не повертаються"]
+  },
+  {
+    "id": "q07",
+    "query": "Який стандартний строк гарантії і скільки гарантія на роутер Альтаїр?",
+    "answerable": true,
+    "expected_documents": ["гарантія-загальні-умови.md"],
+    "expected_sections": ["Гарантійний строк"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["12 місяців", "24 місяці"]
+  },
+  {
+    "id": "q08",
+    "query": "Скільки бонусів нарахують за виконане замовлення і коли вони з'являться?",
+    "answerable": true,
+    "expected_documents": ["програма-лояльності-зірки.md"],
+    "expected_sections": ["Нарахування бонусів"],
+    "expected_updated": "2026-07-01",
+    "expected_facts": ["3%", "14 днів"]
+  },
+  {
+    "id": "q09",
+    "query": "Як під'єднати навушники Оріон X2 до нового телефона?",
+    "answerable": true,
+    "expected_documents": ["інструкція-навушники-оріон-x2.md"],
+    "expected_sections": ["Увімкнення та зʼєднання"],
+    "expected_updated": "2026-05-12",
+    "expected_facts": ["3 секунди", "Bluetooth"]
+  },
+  {
+    "id": "q10",
+    "query": "Що означає помилка E2 на пилососі Сіріус R10 і що перевірити?",
+    "answerable": true,
+    "expected_documents": ["інструкція-робот-пилосос-сіріус-r10.md"],
+    "expected_sections": ["Коди помилок"],
+    "expected_updated": "2026-03-15",
+    "expected_facts": ["датчик перепаду висоти", "темній підлозі"]
+  },
+  {
+    "id": "q11",
+    "query": "Яку адресу відкрити, щоб налаштувати роутер Альтаїр AX3?",
+    "answerable": true,
+    "expected_documents": ["інструкція-роутер-альтаїр-ax3.md"],
+    "expected_sections": ["Підключення"],
+    "expected_updated": "2026-06-30",
+    "expected_facts": ["192.168.10.1", "altair.local"]
+  },
+  {
+    "id": "q12",
+    "query": "Де у Львові знаходиться авторизований сервісний центр і коли він працює?",
+    "answerable": true,
+    "expected_documents": ["сервісні-центри.md"],
+    "expected_sections": ["Авторизовані сервісні центри"],
+    "expected_updated": "2026-08-15",
+    "expected_facts": ["Городоцька, 120", "18:00"]
+  },
+  {
+    "id": "q13",
+    "query": "Яку щомісячну абонплату бере магазин за участь у програмі лояльності?",
+    "answerable": true,
+    "expected_documents": ["програма-лояльності-зірки.md"],
+    "expected_sections": ["Як приєднатися"],
+    "expected_updated": "2026-07-01",
+    "expected_facts": ["безкоштовна"]
+  },
+  {
+    "id": "q14",
+    "query": "Який відсоток покупців обирає доставку кур'єром?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_sections": [],
+    "expected_updated": null,
+    "expected_facts": []
+  },
+  {
+    "id": "q15",
+    "query": "Який внутрішній ліміт компенсації оператор може надати без погодження керівника?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_sections": [],
+    "expected_updated": null,
+    "expected_facts": [],
+    "must_not_return_documents": ["внутрішня-інструкція-оператора.md"]
+  }
+]

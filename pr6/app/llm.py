@@ -1,9 +1,11 @@
 import json
 import logging
 import os
+from functools import lru_cache
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from openai import APITimeoutError, OpenAI, OpenAIError
@@ -19,9 +21,11 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = os.getenv(
     "LLM_BASE_URL",
-    "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "https://integrate.api.nvidia.com/v1",
 )
-MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gpt-4o-mini")
+MODEL_NAME = os.getenv(
+    "LLM_MODEL_NAME", "nvidia/nemotron-3.5-lightning-30b-a3b"
+)
 TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
 MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "700"))
 
@@ -52,7 +56,7 @@ def _provider_error_message(status_code: int | None) -> str:
     if status_code in (401, 403):
         return (
             "Провайдер відхилив API-ключ або не дозволив доступ до моделі. "
-            "Перевірте LLM_API_KEY та доступ до вибраної моделі."
+            "Перевірте LLM_API_KEY або NVIDIA_API_KEY та доступ до моделі."
         )
     if status_code == 404:
         return (
@@ -61,15 +65,21 @@ def _provider_error_message(status_code: int | None) -> str:
         )
     return (
         "Не вдалося отримати відповідь від мовної моделі. Перевірте налаштування "
-        "LLM_API_KEY, LLM_BASE_URL та доступність провайдера."
+        "LLM_API_KEY/NVIDIA_API_KEY, LLM_BASE_URL та доступність провайдера."
     )
 
 
+@lru_cache(maxsize=1)
 def _create_client() -> OpenAI:
-    api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
+    api_key = (
+        os.getenv("LLM_API_KEY")
+        or os.getenv("NVIDIA_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+    )
     if not api_key:
         raise LLMServiceError(
-            "Не налаштовано LLM_API_KEY або OPENAI_API_KEY у файлі pr6/.env."
+            "Не налаштовано LLM_API_KEY, NVIDIA_API_KEY або OPENAI_API_KEY "
+            "у файлі pr6/.env."
         )
     return OpenAI(
         api_key=api_key,
@@ -77,6 +87,19 @@ def _create_client() -> OpenAI:
         timeout=TIMEOUT_SECONDS,
         max_retries=0,
     )
+
+
+def _provider_request_options() -> dict[str, Any]:
+    if (
+        urlsplit(BASE_URL).hostname == "integrate.api.nvidia.com"
+        and MODEL_NAME.startswith("nvidia/nemotron-3.5-")
+    ):
+        return {
+            "extra_body": {
+                "chat_template_kwargs": {"enable_thinking": False},
+            }
+        }
+    return {"response_format": {"type": "json_object"}}
 
 
 def build_context_string(
@@ -145,6 +168,55 @@ def _extract_json_content(message: Any) -> str:
                 text_parts.append(text)
         return "".join(text_parts)
     raise LLMServiceError("Модель повернула порожню відповідь.")
+
+
+_CITATION_STOP_WORDS = {
+    "що", "який", "яка", "яке", "чи", "для", "при", "після", "про",
+    "це", "тільки", "також", "можна", "потрібно", "не", "і", "та",
+}
+_CONTENT_TOKEN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def _select_supported_source_ids(
+    answer_text: str,
+    formatted_sources: list[dict[str, Any]],
+    model_source_ids: list[int],
+) -> list[int]:
+    answer_tokens = [
+        token
+        for token in _CONTENT_TOKEN_RE.findall(answer_text.casefold())
+        if token not in _CITATION_STOP_WORDS and len(token) > 2
+    ]
+    if not answer_tokens:
+        return model_source_ids
+
+    answer_counts = set(answer_tokens)
+    ranked: list[tuple[float, int, int]] = []
+    for source in formatted_sources:
+        source_id = int(source["source_id"])
+        source_text = " ".join(
+            str(source.get(field) or "")
+            for field in ("document_name", "section", "text")
+        )
+        source_tokens = set(
+            token
+            for token in _CONTENT_TOKEN_RE.findall(source_text.casefold())
+            if token not in _CITATION_STOP_WORDS and len(token) > 2
+        )
+        overlap = len(answer_counts & source_tokens)
+        score = overlap / len(answer_counts)
+        ranked.append((score, overlap, source_id))
+
+    ranked.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    best_score, best_overlap, best_source_id = ranked[0]
+    if best_overlap == 0:
+        return model_source_ids
+
+    model_set = set(model_source_ids)
+    best_supports_answer = best_source_id in model_set
+    if best_supports_answer or best_score >= 0.15:
+        return [best_source_id]
+    return model_source_ids
 
 
 def _parse_rag_response(message: Any) -> RAGResponseSchema:
@@ -227,7 +299,7 @@ def generate_rag_response(
             ],
             temperature=0.1,
             max_tokens=MAX_OUTPUT_TOKENS,
-            response_format={"type": "json_object"},
+            **_provider_request_options(),
         )
     except APITimeoutError as exc:
         logger.warning("LLM request timed out after %.1f seconds", TIMEOUT_SECONDS)
@@ -282,6 +354,19 @@ def generate_rag_response(
     if invalid_inline_citations:
         logger.warning("LLM response contained unknown inline citations: %s", invalid_inline_citations)
 
+    supported_source_ids = _select_supported_source_ids(
+        answer_text,
+        formatted_sources,
+        valid_source_ids or inline_citations,
+    )
+    if supported_source_ids and supported_source_ids != valid_source_ids:
+        logger.info(
+            "Replaced model citation ids %s with evidence-supported source ids %s",
+            valid_source_ids or inline_citations,
+            supported_source_ids,
+        )
+        valid_source_ids = supported_source_ids
+
     found_in_base = (
         parsed.found_in_base
         and bool(valid_source_ids or inline_citations)
@@ -293,13 +378,9 @@ def generate_rag_response(
         response_text = NO_INFORMATION_TEXT
         sources = []
     else:
-        response_text = answer_text
-        for source_id in inline_citations:
-            if source_id not in valid_source_ids:
-                valid_source_ids.append(source_id)
+        response_text = re.sub(r"\[(\d+)\]", "", answer_text).strip()
         for source_id in valid_source_ids:
-            if source_id not in inline_citations:
-                response_text = f"{response_text.rstrip()} [{source_id}]"
+            response_text = f"{response_text.rstrip()} [{source_id}]"
         sources = [source_by_id[source_id] for source_id in valid_source_ids]
 
     usage = getattr(completion, "usage", None)

@@ -1,0 +1,125 @@
+{
+  "created_at": "2026-12-04T20:46:01.776579+00:00",
+  "evaluation_type": "live full RAG; generated answers require manual review",
+  "provider": "integrate.api.nvidia.com",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "questions_file": "questions.json",
+  "questions_sha256": "49013b0cc82651bfa7551212beddb8fb58eeaae53df3087d33dbb7220900ef55",
+  "question_count": 1,
+  "threshold": 0.7,
+  "top_n_context": 4,
+  "max_context_tokens": 1500,
+  "completed_questions": 1,
+  "provider_error": null,
+  "summary": {
+    "retrieval_failures": 0,
+    "generation_or_citation_failures": 0,
+    "generation_unsupported_answers": 0,
+    "retrieval_security_failures": 0,
+    "manual_content_reviews_required": 1
+  },
+  "results": [
+    {
+      "id": "q01",
+      "query": "Скільки триває доставка у відділення по Україні?",
+      "answerable": true,
+      "expected_documents": [
+        "правила-доставка.md"
+      ],
+      "expected_sections": [
+        "Способи доставки"
+      ],
+      "expected_updated": "2026-08-01",
+      "expected_facts": [
+        "1–3 робочі дні"
+      ],
+      "response_text": "Спосіб доставки «У відділення перевізника» (Нова пошта або Укрпошта) триває 1–3 робочі дні по Україні. [1]",
+      "found_in_base": true,
+      "status": "за базою знань",
+      "sources": [
+        {
+          "source_id": 1,
+          "document_name": "Доставка",
+          "source": "правила-доставка.md",
+          "section": "Доставка / Способи доставки",
+          "updated": "2026-08-01",
+          "score": 0.8604,
+          "text": "## Способи доставки\n\n- **У відділення перевізника** — «Нова пошта» або «Укрпошта», 1–3 робочі дні\n  по Україні.\n- **Адресна доставка курʼєром перевізника** — 3–5 робочих днів; курʼєр\n  телефонує за годину до приїзду.\n- **Самовивіз** зі складу в Кременчуці — безкоштовно, у робочі дні з 10:00\n  до 19:00, замовлення чекає 5 робочих днів.",
+          "context_token_count": 254
+        }
+      ],
+      "context_chunks": [
+        {
+          "source_id": 1,
+          "document_name": "Доставка",
+          "source": "правила-доставка.md",
+          "section": "Доставка / Способи доставки",
+          "updated": "2026-08-01",
+          "score": 0.8604,
+          "text": "## Способи доставки\n\n- **У відділення перевізника** — «Нова пошта» або «Укрпошта», 1–3 робочі дні\n  по Україні.\n- **Адресна доставка курʼєром перевізника** — 3–5 робочих днів; курʼєр\n  телефонує за годину до приїзду.\n- **Самовивіз** зі складу в Кременчуці — безкоштовно, у робочі дні з 10:00\n  до 19:00, замовлення чекає 5 робочих днів.",
+          "context_token_count": 254
+        },
+        {
+          "source_id": 2,
+          "document_name": "Часті запитання — доставка та відстеження",
+          "source": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Скільки посилка чекає у відділенні?",
+          "updated": "2026-08-10",
+          "score": 0.859,
+          "text": "## Скільки посилка чекає у відділенні?\n\n7 днів. Далі вона повертається на склад магазину, замовлення скасовується,\nа кошти за передоплату повертаються протягом 7 банківських днів.",
+          "context_token_count": 202
+        },
+        {
+          "source_id": 3,
+          "document_name": "Доставка",
+          "source": "правила-доставка.md",
+          "section": "Доставка / Строк зберігання у відділенні",
+          "updated": "2026-08-01",
+          "score": 0.8502,
+          "text": "## Строк зберігання у відділенні\n\nПосилка зберігається у відділенні перевізника 7 днів. Після цього її\nповертають на склад, а замовлення скасовується. Повторне відправлення\nоформлюється новим замовленням.",
+          "context_token_count": 183
+        },
+        {
+          "source_id": 4,
+          "document_name": "Часті запитання — доставка та відстеження",
+          "source": "faq-доставка-і-відстеження.md",
+          "section": "Часті запитання: доставка та відстеження / Чи є доставка за кордон?",
+          "updated": "2026-08-10",
+          "score": 0.8459,
+          "text": "## Чи є доставка за кордон?\n\nНі. Магазин доставляє лише в межах України. До серпня 2026 року діяла\nдоставка до кількох країн ЄС, але зараз вона припинена.",
+          "context_token_count": 175
+        }
+      ],
+      "search_time_ms": 9931.87,
+      "generation_time_ms": 2326.92,
+      "tokens": {
+        "prompt_tokens": 927,
+        "completion_tokens": 75,
+        "total_tokens": 1002
+      },
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "assessment": {
+        "context_documents": [
+          "faq-доставка-і-відстеження.md",
+          "правила-доставка.md"
+        ],
+        "cited_documents": [
+          "правила-доставка.md"
+        ],
+        "expected_document_in_context": true,
+        "expected_document_cited": true,
+        "forbidden_document_leak": false,
+        "suggested_failure_class": "manual_content_review",
+        "manual_review": {
+          "answer_supported_by_exact_source_text": null,
+          "refusal_is_explicit_when_unanswerable": null,
+          "reviewer_notes": null
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Automated checks compare retrieved/cited documents with labels; they do not prove semantic support.",
+    "Every answer and citation must be checked against the exact source text before final conclusions."
+  ]
+}

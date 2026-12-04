@@ -1,5 +1,6 @@
 import os
 import json
+from functools import lru_cache
 import numpy as np
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
@@ -19,7 +20,9 @@ def save_index(embeddings: List[List[float]], chunks: List[Dict[str, Any]]):
     }
     with open(METADATA_FILE, "w", encoding="utf-8") as f:
         json.dump(meta_data, f, ensure_ascii=False, indent=2)
+    load_index.cache_clear()
 
+@lru_cache(maxsize=1)
 def load_index() -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     if not INDEX_FILE.exists() or not METADATA_FILE.exists():
         raise FileNotFoundError("Векторний індекс не знайдено. Спочатку запустіть ingest.py!")
