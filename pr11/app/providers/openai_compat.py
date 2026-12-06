@@ -1,51 +1,4 @@
-"""Заготовка з ПР10. Замініть цей файл своїм
-`pr10/app/providers/openai_compat.py`.
-
-Що перевірити в ПР11: `usage`. Для вартості потрібні токени на вході й
-на виході, а в режимі streaming SDK віддає їх лише в останньому
-фрагменті й лише з `stream_options={"include_usage": True}` — і не
-кожен провайдер це підтримує (скрипт перевірки середовища покаже).
-Якщо `usage` в потоці немає, `Chunk.usage` лишається `None`, і вартість
-оцінює шлюз через `costs.estimate` за текстом. Кешовані провайдером
-вхідні токени — у `usage.prompt_tokens_details.cached_tokens`, якщо є;
-передайте їх далі як є. Журнал у провайдері не потрібен: його веде
-шлюз.
-
-Нижче — заготовка ПР10 без змін.
-
-Справжній провайдер: OpenAI-сумісний API — той самий, що в ПР3–ПР9.
-
-Єдиний модуль застосунку, який імпортує SDK `openai`. Його справа —
-перетворити наш `Request` на виклик API, а відповідь і збої API — на
-`Result`, `Chunk` і `ProviderError` з `base.py`. Що робити зі збоєм —
-повторити, зачекати, перейти на запасний варіант — тут не вирішується:
-це справа шлюзу.
-
-Клас нижче — заготовка. Рішення з розділу 2 практичної роботи:
-
-* який виняток SDK у який `kind` перетворюється і який із них
-  `retryable`: `APITimeoutError`, `RateLimitError` (429),
-  `APIConnectionError`, `InternalServerError` (5xx),
-  `AuthenticationError` (401), `BadRequestError` (400). Де взяти
-  `Retry-After`, якщо провайдер його надіслав;
-* таймаут: SDK приймає його при створенні клієнта і на окремий виклик
-  (`with_options`). Що передавати — `LLM_TIMEOUT` на спробу чи щось
-  інше — і хто рахує таймаут бездіяльності в streaming: SDK такого не
-  вміє, це робиться у споживача фрагментів;
-* `max_retries` SDK за замовчуванням не нульовий — SDK сам мовчки
-  повторює деякі запити. Залишити це йому чи вимкнути й повторювати у
-  шлюзі, де видно спроби, бюджет і запасний варіант;
-* streaming: `stream=True` віддає обʼєкт, по якому йдуть фрагментами
-  (`choices[0].delta.content`). Як закрити його, якщо споживач
-  перестав читати (скасування, таймаут бездіяльності), і чи приходить
-  `usage` в останньому фрагменті (`stream_options`), а якщо ні —
-  що записати;
-* що з відповіді потрапляє в `detail` для журналу, а що — у `message`
-  для людини. Ключ і повний текст запиту — ні туди, ні туди.
-
-Обробку збоїв із ПР3–ПР9 перенесіть сюди — але тепер вона не підіймає
-власний `LLMError`, а зводить усе до `ProviderError`.
-"""
+"""OpenAI-сумісний провайдер для ПР11 із підтримкою streaming `usage` та `cached_tokens`."""
 
 import time
 from typing import Iterator
@@ -61,6 +14,22 @@ from openai import (
     OpenAI,
     RateLimitError,
 )
+
+
+def _extract_usage(raw_usage) -> dict | None:
+    if not raw_usage:
+        return None
+    usage = {
+        "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
+        "completion_tokens": getattr(raw_usage, "completion_tokens", None),
+        "total_tokens": getattr(raw_usage, "total_tokens", None),
+    }
+    details = getattr(raw_usage, "prompt_tokens_details", None)
+    if details is not None:
+        cached = getattr(details, "cached_tokens", None)
+        if cached is not None:
+            usage["prompt_tokens_details"] = {"cached_tokens": cached}
+    return usage
 
 
 class OpenAICompatProvider:
@@ -79,6 +48,11 @@ class OpenAICompatProvider:
             timeout=timeout,
             max_retries=0,
         )
+
+    def _extra_kwargs(self) -> dict:
+        if "integrate.api.nvidia.com" in (self.base_url or ""):
+            return {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        return {}
 
     @staticmethod
     def _provider_error(error: Exception) -> ProviderError:
@@ -135,15 +109,10 @@ class OpenAICompatProvider:
                 temperature=request.temperature,
                 max_tokens=request.max_tokens,
                 timeout=self.timeout,
+                **self._extra_kwargs(),
             )
             choice = response.choices[0]
-            usage = None
-            if response.usage:
-                usage = {
-                    "prompt_tokens": response.usage.prompt_tokens,
-                    "completion_tokens": response.usage.completion_tokens,
-                    "total_tokens": response.usage.total_tokens,
-                }
+            usage = _extract_usage(response.usage)
             return Result(
                 text=choice.message.content or "",
                 provider=self.name,
@@ -169,17 +138,12 @@ class OpenAICompatProvider:
                 timeout=self.timeout,
                 stream=True,
                 stream_options={"include_usage": True},
+                **self._extra_kwargs(),
             )
             for part in stream:
                 if is_cancelled():
                     raise ProviderError("cancelled", "Запит скасовано.")
-                usage = None
-                if part.usage:
-                    usage = {
-                        "prompt_tokens": part.usage.prompt_tokens,
-                        "completion_tokens": part.usage.completion_tokens,
-                        "total_tokens": part.usage.total_tokens,
-                    }
+                usage = _extract_usage(part.usage)
                 text = ""
                 finish_reason = None
                 if part.choices:

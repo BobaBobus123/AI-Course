@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import budget, gateway
-from app.providers.base import Chunk, ProviderError, Request
+from app.providers.base import Chunk, ProviderError, Request, Result
 
 
 class BudgetReservationTests(unittest.TestCase):
@@ -50,6 +50,41 @@ class BudgetReservationTests(unittest.TestCase):
 
 
 class FallbackCacheTests(unittest.TestCase):
+    def test_cache_hit_emits_cached_text_without_calling_provider(self):
+        request = Request(
+            messages=[{"role": "user", "content": "question"}],
+            max_tokens=50,
+            temperature=0.0,
+            metadata={"provider": "primary", "prompt_version": "test-v1"},
+        )
+        cached = Result(
+            text="cached answer",
+            provider="primary",
+            model="primary-model",
+            usage={"prompt_tokens": 2, "completion_tokens": 1},
+        )
+        deltas = []
+        with (
+            patch.object(gateway, "PROVIDER", "primary"),
+            patch.object(gateway.cache, "get", return_value=cached),
+            patch.object(gateway, "make_provider") as make_provider,
+        ):
+            result = gateway.generate(
+                request,
+                deltas.append,
+                lambda _status: None,
+                lambda: False,
+            )
+
+        self.assertEqual(deltas, ["cached answer"])
+        self.assertTrue(result.cached)
+        self.assertEqual(result.cost, 0.0)
+        self.assertEqual(
+            result.usage,
+            {"prompt_tokens": 0, "completion_tokens": 0},
+        )
+        make_provider.assert_not_called()
+
     def test_fallback_result_is_not_cached_under_primary_provider_key(self):
         class Primary:
             name = "primary"

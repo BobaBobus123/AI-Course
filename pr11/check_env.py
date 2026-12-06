@@ -32,8 +32,8 @@ NEW_STUBS = ("app/costs.py", "app/cache.py", "app/budget.py", "eval/analyze.py")
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
     "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL": "не задано: назву моделі дивіться в Google AI Studio",
+                   "у NVIDIA API Catalog (build.nvidia.com)",
+    "LLM_MODEL": "не задано: вкажіть назву моделі (наприклад, nvidia/nemotron-3.5-super-vl-120b-a12b)",
 }
 
 PROBE_MESSAGES = [
@@ -88,10 +88,10 @@ def check_settings() -> tuple[bool, str]:
         return False, ""
 
     ok = True
-    if not Path(".env").exists():
+    if not (HERE / ".env").exists():
         report(False, "файл .env", "немає: скопіюйте .env.example у .env і перенесіть ключ")
         ok = False
-    load_dotenv()
+    load_dotenv(HERE / ".env")
     provider = os.getenv("LLM_PROVIDER", "openai")
     fallback = os.getenv("LLM_FALLBACK", "none")
     report(provider in ("openai", "mock"), f"провайдер {provider}",
@@ -231,6 +231,8 @@ def check_call(provider: str) -> bool:
     def run(with_usage: bool):
         kwargs = {"model": model, "messages": PROBE_MESSAGES, "temperature": 0.3,
                   "max_tokens": 200, "stream": True}
+        if "integrate.api.nvidia.com" in (base_url or ""):
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         if with_usage:
             kwargs["stream_options"] = {"include_usage": True}
         started = time.perf_counter()

@@ -196,18 +196,32 @@ def failed(records: list[dict]) -> None:
 def repeated(records: list[dict]) -> None:
     """Що ми робили двічі?
 
-    Той самий ключ кешу кілька разів за короткий час (кандидати на кеш
-    і питання «чому»); чернетки з кількома спробами (повтори шлюзу);
+    Той самий fingerprint ключа кешу кілька разів (кандидати на влучання
+    або зайві звертання); чернетки з кількома спробами (повтори шлюзу);
     клієнти з серіями замовлень за хвилину.
     """
     attempts = _attempts(records)
     by_draft = defaultdict(list)
     by_sample = defaultdict(list)
+    by_cache_ref = defaultdict(list)
+    cache_events_by_ref = defaultdict(list)
+    cache_events = {
+        "llm.attempt",
+        "cache.hit",
+        "cache.miss",
+        "cache.bypassed",
+        "cache.disabled",
+    }
     for record in attempts:
         if record.get("draft_id"):
             by_draft[record["draft_id"]].append(record)
         if record.get("sample_id"):
             by_sample[record["sample_id"]].append(record)
+        if record.get("cache_ref"):
+            by_cache_ref[record["cache_ref"]].append(record)
+    for record in records:
+        if record.get("event") in cache_events and record.get("cache_ref"):
+            cache_events_by_ref[record["cache_ref"]].append(record)
     retries = [(draft_id, items) for draft_id, items in by_draft.items() if len(items) > 1]
     print(f"чернеток із повторними спробами шлюзу: {len(retries)}")
     for draft_id, items in sorted(retries, key=lambda item: len(item[1]), reverse=True)[:10]:
@@ -218,18 +232,41 @@ def repeated(records: list[dict]) -> None:
     print(f"зразків, надісланих провайдеру більше одного разу: {len(repeated_samples)}")
     for sample_id, items in sorted(repeated_samples, key=lambda item: len(item[1]), reverse=True)[:10]:
         print(f"  sample={sample_id}: {len(items)} спроб")
-    events = [
-        record for record in records
-        if record.get("event") in ("draft.created", "cache.hit", "cache.miss", "cache.bypassed")
-        and record.get("sample_id")
+    repeated_keys = [
+        (cache_ref, items)
+        for cache_ref, items in by_cache_ref.items()
+        if len(items) > 1
     ]
-    by_sample_event = defaultdict(list)
-    for record in events:
-        stamp = _timestamp(record)
-        if stamp:
-            by_sample_event[record["sample_id"]].append(stamp.timestamp())
+    print(f"однакових fingerprint ключа кешу зі звертаннями до провайдера: {len(repeated_keys)}")
+    for cache_ref, items in sorted(
+        repeated_keys, key=lambda item: len(item[1]), reverse=True
+    )[:10]:
+        print(
+            f"  cache_ref={cache_ref}: {len(items)} спроб, "
+            f"drafts={sorted({item.get('draft_id') for item in items if item.get('draft_id')})}"
+        )
+    reused_keys = [
+        (cache_ref, items)
+        for cache_ref, items in cache_events_by_ref.items()
+        if len(items) > 1
+    ]
+    print(f"fingerprint ключів, повторених у cache/provider events: {len(reused_keys)}")
+    for cache_ref, items in sorted(
+        reused_keys, key=lambda item: len(item[1]), reverse=True
+    )[:10]:
+        event_counts = Counter(item.get("event") for item in items)
+        print(
+            f"  cache_ref={cache_ref}: {len(items)} events, "
+            f"types={dict(event_counts)}"
+        )
+    by_actor_event = defaultdict(list)
+    for record in records:
+        if record.get("event") == "draft.created" and record.get("actor_ref"):
+            stamp = _timestamp(record)
+            if stamp:
+                by_actor_event[record["actor_ref"]].append(stamp.timestamp())
     bursts = []
-    for sample_id, stamps in by_sample_event.items():
+    for actor_ref, stamps in by_actor_event.items():
         stamps.sort()
         max_count = 0
         left = 0
@@ -238,12 +275,12 @@ def repeated(records: list[dict]) -> None:
                 left += 1
             max_count = max(max_count, right - left + 1)
         if max_count > 1:
-            bursts.append((sample_id, max_count))
-    print("повтори одного sample_id за хвилину (не клієнти; ідентифікатори клієнтів не журналюються):")
+            bursts.append((actor_ref, max_count))
+    print("серії замовлень клієнта за хвилину (за actor_ref):")
     if not bursts:
         print("  немає")
-    for sample_id, count in sorted(bursts, key=lambda item: item[1], reverse=True)[:10]:
-        print(f"  sample={sample_id}: до {count} подій/хв")
+    for actor_ref, count in sorted(bursts, key=lambda item: item[1], reverse=True)[:10]:
+        print(f"  actor_ref={actor_ref}: до {count} замовлень/хв")
 
 
 def spend(records: list[dict]) -> None:
@@ -263,11 +300,13 @@ def spend(records: list[dict]) -> None:
     tokens_in = tokens_out = 0
     by_model = defaultdict(float)
     by_day = defaultdict(float)
+    by_actor = defaultdict(float)
     failed_cost = fallback_cost = 0.0
     per_draft = defaultdict(float)
     for record in attempts:
         cost = _number(record.get("cost")) or 0.0
         by_model[record.get("model", "unknown")] += cost
+        by_actor[record.get("actor_ref") or "unknown"] += cost
         stamp = _timestamp(record)
         if stamp:
             by_day[stamp.date().isoformat()] += cost
@@ -290,6 +329,9 @@ def spend(records: list[dict]) -> None:
     print("за моделлю:")
     for model, amount in sorted(by_model.items(), key=lambda item: str(item[0])):
         print(f"  {model}: {_money(amount)}")
+    print("за клієнтом (actor_ref):")
+    for actor_ref, amount in sorted(by_actor.items(), key=lambda item: item[1], reverse=True)[:10]:
+        print(f"  {actor_ref}: {_money(amount)}")
     print("за днем:")
     for day, amount in sorted(by_day.items()):
         print(f"  {day}: {_money(amount)}")
@@ -308,22 +350,22 @@ def cache_report(records: list[dict]) -> None:
     attempts = _attempts(records)
     denominator = len(hits) + len(misses)
     ratio = len(hits) / denominator * 100 if denominator else 0.0
-    by_sample_cost = defaultdict(list)
+    by_cache_cost = defaultdict(list)
     for record in attempts:
-        if record.get("sample_id") and record.get("status") == "success":
+        if record.get("cache_ref") and record.get("status") == "success":
             cost = _number(record.get("cost"))
             if cost is not None:
-                by_sample_cost[record["sample_id"]].append(cost)
-    average_costs = [cost for costs in by_sample_cost.values() for cost in costs]
+                by_cache_cost[record["cache_ref"]].append(cost)
+    average_costs = [cost for costs in by_cache_cost.values() for cost in costs]
     default_cost = statistics.mean(average_costs) if average_costs else 0.0
     saved = 0.0
     unknown_hits = 0
-    hit_samples = Counter()
+    hit_keys = Counter()
     for record in hits:
-        sample_id = record.get("sample_id")
-        if sample_id:
-            hit_samples[sample_id] += 1
-            values = by_sample_cost.get(sample_id)
+        cache_ref = record.get("cache_ref")
+        if cache_ref:
+            hit_keys[cache_ref] += 1
+            values = by_cache_cost.get(cache_ref)
         else:
             values = None
         if values:
@@ -339,10 +381,10 @@ def cache_report(records: list[dict]) -> None:
     print(f"викликів провайдера: {len(attempts)}; оцінка збережених витрат кешем: {_money(saved)}")
     if unknown_hits:
         print(f"влучань без бази для оцінки заощаджень: {unknown_hits}")
-    if hit_samples:
-        print("найчастіше кешовані зразки:")
-        for sample_id, count in hit_samples.most_common(10):
-            print(f"  {sample_id}: {count}")
+    if hit_keys:
+        print("найчастіше кешовані fingerprint ключі:")
+        for cache_ref, count in hit_keys.most_common(10):
+            print(f"  {cache_ref}: {count}")
 
 
 SECTIONS = {
@@ -371,10 +413,7 @@ def main() -> int:
     names = list(SECTIONS) if args.section == "all" else [args.section]
     for name in names:
         print(f"\n=== {name}")
-        try:
-            SECTIONS[name](records)
-        except NotImplementedError as exc:
-            print(f"(заготовка: {exc})")
+        SECTIONS[name](records)
     return 0
 
 

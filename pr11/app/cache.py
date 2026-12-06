@@ -1,43 +1,23 @@
-"""Кеш відповідей: однакове питання — одна оплата.
+"""Bounded response cache keyed only by generation-affecting inputs.
 
-Повтори беруться звідусіль: «Повторити» без правок, пʼять натискань
-поспіль, двоє операторів над одним зверненням. Кеш повертає готовий
-результат, не звертаючись до провайдера, — і це видно операторові,
-журналу й бюджету.
-
-Модуль знає `Request` і `Result` з контракту провайдера і більше
-нічого: ані хто питає, ані навіщо. Шлюз (`app/gateway.py`) перед
-першою спробою питає `get(make_key(...))`, після вдалої генерації
-кладе `put`; прапорець `fresh` у `Request.metadata` каже кеш оминути.
-
-Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
-
-* що входить у ключ: усе, що впливає на відповідь (провайдер, модель,
-  версія prompt, повідомлення, температура, `max_tokens`), і нічого з
-  того, що не впливає (клієнт, номер чернетки, час). Канонічне подання
-  — `json.dumps(..., sort_keys=True)` → `hashlib.sha256`;
-* термін життя: факти звернення змінюються; що таке «застаріло» для
-  чернетки — година, день? Коли видаляти прострочене — при читанні чи
-  окремо;
-* сховище: словник у памʼяті (зникає з перезапуском) чи файл JSON у
-  `state/` (переживає, але потребує обмеження розміру й атомарного
-  запису). Що робити, коли записів більше за `MAX_ENTRIES`;
-* що кешувати: результат запасного варіанту? підставного провайдера?
-  відповідь, у якій `finish_reason` не `stop`;
-* `fresh` оминає читання — а запис? Нова чернетка після «Повторити»
-  має замінити стару в кеші чи ні;
-* пʼять однакових запитів одночасно промахнуться всі — чи має другий
-  чекати на перший (обʼєднання запитів у польоті) і скільки;
-* лічильники для `stats`: влучання, промахи, обходи, записів зараз;
-  чи скидати їх із перезапуском.
+The canonical SHA-256 key includes provider, model, prompt version,
+messages and generation parameters, but excludes client/draft identity.
+Entries are persisted atomically with a configurable TTL and size cap.
+Corrupt files are quarantined and treated as an empty cache; invalid
+individual entries are discarded and logged. Cache counters are process
+local. The gateway decides whether to bypass the cache and does not cache
+fallback results.
 """
 
 import hashlib
 import json
+import logging
+import math
 import os
 import tempfile
 import threading
 import time
+import uuid
 
 from dotenv import load_dotenv
 
@@ -56,6 +36,7 @@ _loaded = False
 _hits = 0
 _misses = 0
 _bypassed = 0
+_log = logging.getLogger("app.cache")
 
 
 def settings() -> dict:
@@ -94,13 +75,45 @@ def _load() -> None:
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as file:
             data = json.load(file)
+        if not isinstance(data, dict):
+            raise ValueError("cache root must be an object")
         entries = data.get("entries")
         if not isinstance(entries, dict):
             raise ValueError("cache entries must be an object")
-        _entries.update(entries)
+        valid_entries = {}
+        invalid_count = 0
+        for key, entry in entries.items():
+            try:
+                if not isinstance(entry, dict):
+                    raise ValueError("entry must be an object")
+                expires_at = float(entry["expires_at"])
+                if not math.isfinite(expires_at):
+                    raise ValueError("invalid expiry")
+                Result(**entry["result"])
+                valid_entries[str(key)] = entry
+            except (KeyError, TypeError, ValueError):
+                invalid_count += 1
+        _entries.update(valid_entries)
+        if invalid_count:
+            _log.warning("cache.entries.discarded", extra={"count": invalid_count})
     except (OSError, ValueError, TypeError) as exc:
-        _loaded = False
-        raise RuntimeError(f"Unable to load response cache: {exc}") from exc
+        if not CACHE_FILE:
+            raise RuntimeError("Unable to load response cache") from exc
+        backup_path = f"{CACHE_FILE}.corrupt-{time.time_ns()}-{uuid.uuid4().hex[:8]}"
+        try:
+            os.replace(CACHE_FILE, backup_path)
+        except OSError as quarantine_error:
+            _loaded = False
+            _log.exception(
+                "cache.quarantine.failed",
+                extra={"reason": type(quarantine_error).__name__},
+            )
+            raise RuntimeError("Unable to recover response cache") from quarantine_error
+        _entries.clear()
+        _log.error(
+            "cache.file.quarantined",
+            extra={"reason": type(exc).__name__},
+        )
 
 
 def _persist() -> None:
@@ -151,7 +164,13 @@ def get(key: str) -> Result | None:
         try:
             result = Result(**entry["result"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError("Invalid response cache entry") from exc
+            del _entries[key]
+            _log.warning(
+                "cache.entry.discarded",
+                extra={"reason": type(exc).__name__},
+            )
+            _persist()
+            return None
         _hits += 1
         if changed:
             _persist()

@@ -74,7 +74,7 @@ async def request_context(request: Request, call_next):
         log.error("http.unhandled", extra={
             "method": request.method,
             "error_type": type(exc).__name__,
-        })
+        }, exc_info=True)
         status = 500
         response = JSONResponse(
             status_code=500,
@@ -128,6 +128,13 @@ async def budget_error_handler(request: Request, exc: budget.BudgetExceeded) -> 
         429,
         {"Retry-After": str(seconds)},
     )
+
+
+@app.exception_handler(budget.BudgetStateError)
+async def budget_state_error_handler(
+    request: Request, exc: budget.BudgetStateError
+) -> JSONResponse:
+    return _error("budget_state", str(exc), 503)
 
 
 @app.exception_handler(limits.RateLimited)
@@ -231,7 +238,7 @@ def api_drafts() -> list[dict]:
 
 @app.get("/api/drafts/{draft_id}")
 def api_draft(draft_id: str) -> dict:
-    """Знімок однієї чернетки. Невідомий номер поки що дає 500."""
+    """Знімок однієї чернетки (404, якщо не знайдено)."""
     draft = jobs.get(draft_id)
     if draft is None:
         raise HTTPException(status_code=404, detail="Чернетку не знайдено.")
@@ -267,6 +274,5 @@ def api_events(draft_id: str, request: Request) -> StreamingResponse:
 
 @app.post("/api/drafts/{draft_id}/cancel")
 def api_cancel(draft_id: str) -> dict:
-    """Скасувати генерацію. Скасування вже завершеної або невідомої
-    чернетки поки що дає 500 — який статус тут доречний, вирішуєте ви."""
+    """Скасувати активну генерацію (404 для невідомої, 409 для завершеної)."""
     return draft_to_dict(jobs.cancel(draft_id))

@@ -1,0 +1,405 @@
+{
+  "args": {
+    "base": "http://127.0.0.1:8113",
+    "orders": 10,
+    "seed": 1,
+    "repeat": 0.5,
+    "client": "replay",
+    "fresh": true,
+    "concurrency": 1,
+    "timeout": 120,
+    "out": "eval/replay-live-nvidia-10.json",
+    "compare": null
+  },
+  "health": {
+    "gateway": {
+      "provider": "openai",
+      "fallback": "none",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "temperature": 0.3,
+      "max_tokens": 600,
+      "timeout": 20.0,
+      "idle_timeout": 8.0,
+      "total_timeout": 45.0,
+      "max_attempts": 3,
+      "backoff_base": 2.0,
+      "backoff_max": 8.0,
+      "max_concurrent": 2
+    },
+    "limits": {
+      "per_minute": 100
+    },
+    "cache": {
+      "enabled": false,
+      "ttl_seconds": 3600.0,
+      "max_entries": 500,
+      "file": "C:\\Users\\user\\AppData\\Local\\Temp\\pr11-eval-242b1whe\\live\\cache.json"
+    },
+    "budget": {
+      "daily_usd": 1.0,
+      "warn_at": 0.8,
+      "file": "C:\\Users\\user\\AppData\\Local\\Temp\\pr11-eval-242b1whe\\live\\budget.json",
+      "timezone": "UTC"
+    },
+    "drafts": {
+      "file": "C:\\Users\\user\\AppData\\Local\\Temp\\pr11-eval-242b1whe\\live\\drafts.json",
+      "max_entries": 100
+    },
+    "prompt_version": "drafts-v1",
+    "log_file": "C:/Users/user/AppData/Local/Temp/pr11-eval-242b1whe/live/app.jsonl"
+  },
+  "sequence": [
+    "d03",
+    "d02",
+    "d02",
+    "d08",
+    "d04",
+    "d03",
+    "d07",
+    "d02",
+    "d05",
+    "d04"
+  ],
+  "rows": [
+    {
+      "draft_id": "4ca8b7fe",
+      "request_id": "d03",
+      "client": "replay",
+      "trace_id": "43ff564feb7948f2af7a7b2ed12cda55",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10421 (навушники «Оріон X2»).\n\nНа жаль, навушники-вкладиші належної якості поверненню не підлягають з гігієнічних міркувань.\n\nЯкщо ви помітили несправність у навушниках, ми можемо оформити їх на гарантійне обслуговування (гарантія діє 12 місяців). У такому випадку, будь ласка, повідомте нас про характер неисправності.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 296,
+        "completion_tokens": 164,
+        "total_tokens": 460,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 4.34,
+        "total": 5.56
+      },
+      "warnings": [],
+      "cost": 0.0004988,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:39",
+      "updated_at": "2026-12-06T23:19:39",
+      "events": 59,
+      "wall": 5.7432636000003185
+    },
+    {
+      "draft_id": "70ce88ec",
+      "request_id": "d02",
+      "client": "replay",
+      "trace_id": "d67365fe925241d8805551651abd6c06",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10412.\n\nНа жаль, повернути фільтри неможливо, оскільки вони належать до витратних матеріалів належної якості, які згідно з правилами поверненню не підлягають. Також зазначимо, що повернення пилососа (заявка R-5001) не поширюється на фільтри.\n\nЯкщо у вас виникли додаткові питання, будь ласка, звертайтеся.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 282,
+        "completion_tokens": 153,
+        "total_tokens": 435,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 0.52,
+        "total": 1.97
+      },
+      "warnings": [],
+      "cost": 0.0004671,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:45",
+      "updated_at": "2026-12-06T23:19:45",
+      "events": 53,
+      "wall": 2.101232600000003
+    },
+    {
+      "draft_id": "fb7de70d",
+      "request_id": "d02",
+      "client": "replay",
+      "trace_id": "53167095afc5418cb4f62bf36c2f9503",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10412.\n\nНа жаль, повернути фільтри не можливо, оскільки вони належать до витратних матеріалів належної якості, які згідно з правилами поверненню не підлягають. Також повернення пилососа (заявка R-5001) не поширюється на фільтри.\n\nЯкщо у вас виникнуть додаткові питання, звертайтеся — ми раді допомогти.",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 282,
+        "completion_tokens": 131,
+        "total_tokens": 413,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 0.56,
+        "total": 1.52
+      },
+      "warnings": [],
+      "cost": 0.0004121,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:47",
+      "updated_at": "2026-12-06T23:19:47",
+      "events": 47,
+      "wall": 1.5771442000000206
+    },
+    {
+      "draft_id": "4f91e91a",
+      "request_id": "d08",
+      "client": "replay",
+      "trace_id": "01ae15f9ba5a416f91924effb725589f",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення до служби підтримки «Сузір'я».\n\nВибачте, але повернення належної якості товару можливе лише протягом 14 днів з моменту отримання. У вашому випадку з моменту отримання роутера «Альтаїр AX3» (замовлення № 10377) минуло 24 дні, тому можливість повернення за цим підставою вичерпана.\n\nЯкщо у роутера виявлено несправність, ми можемо оформити гарантійне обслуговування, оскільки гарантія на пристрій діє протягом 24 місяців.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 2,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 289,
+        "completion_tokens": 192,
+        "total_tokens": 481,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 2.81,
+        "total": 4.01
+      },
+      "warnings": [],
+      "cost": 0.0006171,
+      "cost_estimated": true,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:48",
+      "updated_at": "2026-12-06T23:19:48",
+      "events": 70,
+      "wall": 4.153945499999736
+    },
+    {
+      "draft_id": "13acb122",
+      "request_id": "d04",
+      "client": "replay",
+      "trace_id": "808f5c5bb3b04380ac9fad590455cfc0",
+      "status": "failed",
+      "text": "",
+      "attempts": 3,
+      "provider": "openai",
+      "model": null,
+      "fallback": false,
+      "error": {
+        "kind": "rate_limit",
+        "message": "Під час звернення до провайдера сталася помилка.",
+        "retryable": true,
+        "request_id": "808f5c5bb3b04380ac9fad590455cfc0",
+        "cost": 0.0001998,
+        "cost_estimated": true
+      },
+      "usage": null,
+      "elapsed": {},
+      "warnings": [],
+      "cost": 0.0001998,
+      "cost_estimated": true,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:53",
+      "updated_at": "2026-12-06T23:19:53",
+      "events": 10,
+      "wall": 6.7314102999998795
+    },
+    {
+      "draft_id": "f0467f74",
+      "request_id": "d03",
+      "client": "replay",
+      "trace_id": "12153429e74e44778c1d4a6887575fa3",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10421.\n\nНа жаль, навушники-вкладиші належної якості поверненню не підлягають з гігієнічних міркувань.\n\nЯкщо ви помітили несправність у навушниках, ми можемо оформити їх на гарантійне обслуговування (гарантія діє 12 місяців).\n\nЗвертайтеся, якщо потрібна додаткова інформація.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 296,
+        "completion_tokens": 149,
+        "total_tokens": 445,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 0.59,
+        "total": 1.44
+      },
+      "warnings": [],
+      "cost": 0.0004613,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:19:59",
+      "updated_at": "2026-12-06T23:19:59",
+      "events": 51,
+      "wall": 1.5643448999999237
+    },
+    {
+      "draft_id": "f334e29c",
+      "request_id": "d07",
+      "client": "replay",
+      "trace_id": "d7c1b661825f46bc8f99a27c84b54740",
+      "status": "done",
+      "text": "Доброго дня!\n\nДякуємо за звернення до служби підтримки «Сузір'я».\n\nВаше замовлення № 10458 зі смарт-годинником «Вега S» вже відправлено через Нову пошту 04.10.2026. Експрес-накладна: 20450012345678.\n\nПосилка прямує до відділення № 12 у Києві. Орієнтовний строк доставки у відділення — 1–3 робочі дні. Про прибуття посилки Нова пошта повідомить вас SMS-повідомленням.\n\nЯкщо у вас виникнуть додаткові питання, звертайтеся — ми раді допомогти.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 275,
+        "completion_tokens": 208,
+        "total_tokens": 483,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 0.54,
+        "total": 1.65
+      },
+      "warnings": [],
+      "cost": 0.0006025,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:20:01",
+      "updated_at": "2026-12-06T23:20:01",
+      "events": 63,
+      "wall": 1.869482600000083
+    },
+    {
+      "draft_id": "74f2f5e0",
+      "request_id": "d02",
+      "client": "replay",
+      "trace_id": "d1132178e068467bb68cbbc06a2d3e16",
+      "status": "failed",
+      "text": "",
+      "attempts": 3,
+      "provider": "openai",
+      "model": null,
+      "fallback": false,
+      "error": {
+        "kind": "rate_limit",
+        "message": "Під час звернення до провайдера сталася помилка.",
+        "retryable": true,
+        "request_id": "d1132178e068467bb68cbbc06a2d3e16",
+        "cost": 0.0001575,
+        "cost_estimated": true
+      },
+      "usage": null,
+      "elapsed": {},
+      "warnings": [],
+      "cost": 0.0001575,
+      "cost_estimated": true,
+      "cached": false,
+      "created_at": "2026-12-06T23:20:03",
+      "updated_at": "2026-12-06T23:20:03",
+      "events": 10,
+      "wall": 6.817795099999785
+    },
+    {
+      "draft_id": "e217e9cf",
+      "request_id": "d05",
+      "client": "replay",
+      "trace_id": "4eb2ec0c678d4048a84723d53d685e3d",
+      "status": "done",
+      "text": "Доброго дня!\n\nПідтверджуємо, що замовлення № 10463 (чохол для «Оріон X2» і два кабелі USB-C) успішно скасовано 06.10.2026. Кур’єрська доставка, запланована на 07.10.2026, також скасована.\n\nОплата за замовленням мала здійснюватися при отриманні, тому повертати кошти не потрібно.\n\nЯкщо у вас виникнуть додаткові питання, звертайтеся — ми завжди раді допомогти.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+      "attempts": 1,
+      "provider": "openai",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "error": null,
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 171,
+        "total_tokens": 434,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "elapsed": {
+        "first_token": 0.55,
+        "total": 2.35
+      },
+      "warnings": [],
+      "cost": 0.0005064,
+      "cost_estimated": false,
+      "cached": false,
+      "created_at": "2026-12-06T23:20:10",
+      "updated_at": "2026-12-06T23:20:10",
+      "events": 57,
+      "wall": 2.649057399999947
+    },
+    {
+      "draft_id": "b8e84da5",
+      "request_id": "d04",
+      "client": "replay",
+      "trace_id": "9a31c615620a4dbc92db2278e29dd3f9",
+      "status": "failed",
+      "text": "",
+      "attempts": 3,
+      "provider": "openai",
+      "model": null,
+      "fallback": false,
+      "error": {
+        "kind": "rate_limit",
+        "message": "Під час звернення до провайдера сталася помилка.",
+        "retryable": true,
+        "request_id": "9a31c615620a4dbc92db2278e29dd3f9",
+        "cost": 0.0001998,
+        "cost_estimated": true
+      },
+      "usage": null,
+      "elapsed": {},
+      "warnings": [],
+      "cost": 0.0001998,
+      "cost_estimated": true,
+      "cached": false,
+      "created_at": "2026-12-06T23:20:12",
+      "updated_at": "2026-12-06T23:20:12",
+      "events": 10,
+      "wall": 7.094445000000178
+    }
+  ],
+  "summary": {
+    "orders": 10,
+    "statuses": {
+      "done": 7,
+      "failed": 3
+    },
+    "cached_hits": 0,
+    "provider_attempts": 17,
+    "fallbacks": 0,
+    "tokens_in": 1983,
+    "tokens_out": 1168,
+    "cost_total": 0.004122,
+    "cost_known_for": 10,
+    "wall_p50": 2.649057399999947,
+    "wall_p95": 7.094445000000178,
+    "first_token_p50": 0.56,
+    "first_token_p95": 4.34,
+    "wall_total": 40.30221309999979
+  }
+}

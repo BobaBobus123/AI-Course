@@ -39,11 +39,15 @@
 
 import contextvars
 import datetime
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import sys
+import traceback
 import uuid
 from pathlib import Path
 
@@ -53,6 +57,10 @@ load_dotenv()
 
 LOG_FILE = Path(os.getenv("LOG_FILE", "logs/app.jsonl"))
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+_FINGERPRINT_KEY = (
+    os.getenv("LOG_FINGERPRINT_SECRET", "").encode("utf-8")
+    or secrets.token_bytes(32)
+)
 
 # Ідентифікатор поточного HTTP-запиту; ставить проміжний шар у main.py.
 request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
@@ -61,6 +69,22 @@ draft_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("draft
 
 def new_request_id() -> str:
     return uuid.uuid4().hex
+
+
+def fingerprint(value: object) -> str | None:
+    """Return a stable, non-reversible reference for logs.
+
+    Set LOG_FINGERPRINT_SECRET to correlate references across restarts. When
+    absent, a process-local random key prevents cross-run correlation.
+    """
+    if value is None:
+        return None
+    digest = hmac.new(
+        _FINGERPRINT_KEY,
+        str(value).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return digest[:24]
 
 
 def settings() -> dict:
@@ -118,6 +142,9 @@ class JsonFormatter(logging.Formatter):
         data.update(extra)
         if record.exc_info:
             data["exc_type"] = record.exc_info[0].__name__
+            data["stack_trace"] = "".join(
+                traceback.format_tb(record.exc_info[2])
+            )
         return json.dumps(data, ensure_ascii=False, default=str)
 
 

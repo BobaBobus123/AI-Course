@@ -1,0 +1,118 @@
+{
+  "timestamp": "2026-12-06T21:19:03.474833+00:00",
+  "scenarios": {
+    "replay_compare_output": "eval/replay-nocache.json    eval/replay-cache.json\norders                                    20                        20\ncached_hits                                0                        12\nprovider_attempts                         20                         8\nfallbacks                                  0                         0\ntokens_in                               1991                       798\ntokens_out                              1062                       423\ncost_total                          0.003252                  0.001297\nwall_p50                                0.83                      0.31\nwall_p95                                0.86                      0.83\nfirst_token_p50                         0.30                      0.03\nfirst_token_p95                         0.33                      0.29",
+    "analyze_cache_log_output": "=== summary\nзаписів: 139; від 2026-12-06T21:19:24.736+00:00 до 2026-12-06T21:19:36.036+00:00\nрівні: {'INFO': 139}\nподії:\n      67  http.request\n      21  draft.created\n      21  draft.done\n      12  cache.hit\n       9  llm.attempt\n       8  cache.miss\n       1  cache.bypassed\n\n=== slow\nспроб: 9; медіана 556.9 ms; p95 696.5 ms; максимум 696.5 ms\nнайповільніші спроби:\n      696.5 ms request=2bf7e524c16f47ae8f2fb406d0c614f9 draft=51cec4ad attempt=1 provider=mock model=mock-1\n      592.7 ms request=cff6365b23e0456f80f0f0ab244a01dc draft=17bc715e attempt=1 provider=mock model=mock-1\n      587.4 ms request=36283eaf05bd46d5b173db820db25224 draft=e3ff927a attempt=1 provider=mock model=mock-1\n      586.7 ms request=0cbe11d00ca44ee8a30425e673ac3cdd draft=6b5eecd2 attempt=1 provider=mock model=mock-1\n      556.9 ms request=e09016385af548e2bdfc4ac5a2dcc9e6 draft=5d27a900 attempt=1 provider=mock model=mock-1\n      550.2 ms request=b64e3b61b5d24f269fb8c07e055e047e draft=c2f10aff attempt=1 provider=mock model=mock-1\n      535.7 ms request=0f12297d66194c0bab1083f903cf0ea4 draft=aed67925 attempt=1 provider=mock model=mock-1\n      534.6 ms request=2ec26db00f92412894bbbf7075f96861 draft=1e2a3f98 attempt=1 provider=mock model=mock-1\n      458.8 ms request=1347a264ae584eb0aea2a22969b6d61a draft=51efc009 attempt=1 provider=mock model=mock-1\nмедіана за провайдером:\n  mock: 556.9 ms (9 спроб)\nмедіана за годиною:\n  2026-12-06 21:00: 556.9 ms (9 спроб)\nочікування слота: медіана 0.0 ms\nдо першого токена: медіана 251.2 ms\n\n=== failed\nневдалих спроб: 0 з 9\nза видом збою: немає\nостаточно невдалих чернеток: 0\nчернеток, урятованих після невдалої спроби: 0\nчернеток із першою невдалою спробою: 0\nвартість невдалих спроб: $0.00000000; без cost: 0\n\n=== repeated\nчернеток із повторними спробами шлюзу: 0\nзразків, надісланих провайдеру більше одного разу: 1\n  sample=d01: 2 спроб\nоднакових fingerprint ключа кешу зі звертаннями до провайдера: 1\n  cache_ref=fc66e4509d0136e4f4393ed6: 2 спроб, drafts=['17bc715e', 'e3ff927a']\nfingerprint ключів, повторених у cache/provider events: 8\n  cache_ref=1751eef4cff4038cb1e36f84: 5 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 3}\n  cache_ref=fa74465282071aba09352691: 5 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 3}\n  cache_ref=fc66e4509d0136e4f4393ed6: 5 events, types={'cache.miss': 1, 'llm.attempt': 2, 'cache.hit': 1, 'cache.bypassed': 1}\n  cache_ref=5f65b6ecf782ed70301e7409: 4 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 2}\n  cache_ref=2471822167c882c45ba42fc3: 3 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 1}\n  cache_ref=01a8a4660d2ff7f3dab02cbe: 3 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 1}\n  cache_ref=093127a87adefa276ed53177: 3 events, types={'cache.miss': 1, 'llm.attempt': 1, 'cache.hit': 1}\n  cache_ref=5f047a3a80901776d1c97ae0: 2 events, types={'cache.miss': 1, 'llm.attempt': 1}\nсерії замовлень клієнта за хвилину (за actor_ref):\n  actor_ref=286acf81a72cf9292e1bf958: до 20 замовлень/хв\n\n=== spend\nprovider attempts: 9; витрати: $0.00147750; вхідні токени: 925; вихідні: 480\nсередня вартість чернетки за спробами: $0.00016417\nневдалі спроби: $0.00000000; fallback: $0.00000000\nбез вартості: 0; оцінених: 0\nза моделлю:\n  mock-1: $0.00147750\nза клієнтом (actor_ref):\n  286acf81a72cf9292e1bf958: $0.00129690\n  23abc5c7e7001d412b1d6082: $0.00018060\nза днем:\n  2026-12-06: $0.00147750\n\n=== cache\nвлучання: 12; промахи: 8; обходи fresh: 1; hit ratio: 60.0%\nвикликів провайдера: 9; оцінка збережених витрат кешем: $0.00195540\nнайчастіше кешовані fingerprint ключі:\n  1751eef4cff4038cb1e36f84: 3\n  fa74465282071aba09352691: 3\n  5f65b6ecf782ed70301e7409: 2\n  2471822167c882c45ba42fc3: 1\n  fc66e4509d0136e4f4393ed6: 1\n  01a8a4660d2ff7f3dab02cbe: 1\n  093127a87adefa276ed53177: 1",
+    "s10_fresh_bypass": {
+      "passed": true,
+      "x_request_id": null,
+      "draft_id": "17bc715e",
+      "cached": false
+    },
+    "s17_live_nvidia_10": {
+      "passed": false,
+      "summary": {
+        "orders": 10,
+        "statuses": {
+          "done": 7,
+          "failed": 3
+        },
+        "cached_hits": 0,
+        "provider_attempts": 17,
+        "fallbacks": 0,
+        "tokens_in": 1983,
+        "tokens_out": 1168,
+        "cost_total": 0.004122,
+        "cost_known_for": 10,
+        "wall_p50": 2.649057399999947,
+        "wall_p95": 7.094445000000178,
+        "first_token_p50": 0.56,
+        "first_token_p95": 4.34,
+        "wall_total": 40.30221309999979
+      },
+      "analyze_output": "=== summary\nзаписів: 238; від 2026-12-06T21:19:38.904+00:00 до 2026-12-06T21:20:19.734+00:00\nрівні: {'INFO': 218, 'WARNING': 20}\nподії:\n     167  http.request\n      17  external.log\n      17  llm.attempt\n      10  draft.created\n      10  cache.bypassed\n       7  draft.done\n       7  llm.retry\n       3  draft.failed\n\n=== slow\nспроб: 17; медіана 195.3 ms; p95 2264.0 ms; максимум 3181.9 ms\nнайповільніші спроби:\n     3181.9 ms request=43ff564feb7948f2af7a7b2ed12cda55 draft=4ca8b7fe attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     2264.0 ms request=4eb2ec0c678d4048a84723d53d685e3d draft=e217e9cf attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     1938.0 ms request=d67365fe925241d8805551651abd6c06 draft=70ce88ec attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     1582.8 ms request=d7c1b661825f46bc8f99a27c84b54740 draft=f334e29c attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     1557.8 ms request=01ae15f9ba5a416f91924effb725589f draft=4f91e91a attempt=2 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     1479.7 ms request=53167095afc5418cb4f62bf36c2f9503 draft=fb7de70d attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n     1376.6 ms request=12153429e74e44778c1d4a6887575fa3 draft=f0467f74 attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n      224.1 ms request=d1132178e068467bb68cbbc06a2d3e16 draft=74f2f5e0 attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n      195.3 ms request=9a31c615620a4dbc92db2278e29dd3f9 draft=b8e84da5 attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\n      191.7 ms request=808f5c5bb3b04380ac9fad590455cfc0 draft=13acb122 attempt=1 provider=openai model=nvidia/nemotron-3.5-super-vl-120b-a12b\nмедіана за провайдером:\n  openai: 195.3 ms (17 спроб)\nмедіана за годиною:\n  2026-12-06 21:00: 195.3 ms (17 спроб)\nочікування слота: медіана 0.0 ms\nдо першого токена: медіана 512.2 ms\n\n=== failed\nневдалих спроб: 10 з 17\nза видом збою: {'rate_limit': 10}\nостаточно невдалих чернеток: 3\nчернеток, урятованих після невдалої спроби: 1\nчернеток із першою невдалою спробою: 4\nвартість невдалих спроб: $0.00060750; без cost: 0\n\n=== repeated\nчернеток із повторними спробами шлюзу: 4\n  draft=13acb122: 3 спроб, kinds=['rate_limit', 'rate_limit', 'rate_limit']\n  draft=74f2f5e0: 3 спроб, kinds=['rate_limit', 'rate_limit', 'rate_limit']\n  draft=b8e84da5: 3 спроб, kinds=['rate_limit', 'rate_limit', 'rate_limit']\n  draft=4f91e91a: 2 спроб, kinds=['rate_limit', 'none']\nзразків, надісланих провайдеру більше одного разу: 4\n  sample=d04: 6 спроб\n  sample=d02: 5 спроб\n  sample=d03: 2 спроб\n  sample=d08: 2 спроб\nоднакових fingerprint ключа кешу зі звертаннями до провайдера: 4\n  cache_ref=b87029b7f6d74ad271836e61: 6 спроб, drafts=['13acb122', 'b8e84da5']\n  cache_ref=a6e70c916ce2181b878c4981: 5 спроб, drafts=['70ce88ec', '74f2f5e0', 'fb7de70d']\n  cache_ref=816a39ff8654ef34ea13dd87: 2 спроб, drafts=['4ca8b7fe', 'f0467f74']\n  cache_ref=2ecfa63ed6d4cfc36b60beae: 2 спроб, drafts=['4f91e91a']\nfingerprint ключів, повторених у cache/provider events: 6\n  cache_ref=a6e70c916ce2181b878c4981: 8 events, types={'cache.bypassed': 3, 'llm.attempt': 5}\n  cache_ref=b87029b7f6d74ad271836e61: 8 events, types={'cache.bypassed': 2, 'llm.attempt': 6}\n  cache_ref=816a39ff8654ef34ea13dd87: 4 events, types={'cache.bypassed': 2, 'llm.attempt': 2}\n  cache_ref=2ecfa63ed6d4cfc36b60beae: 3 events, types={'cache.bypassed': 1, 'llm.attempt': 2}\n  cache_ref=aa25a211c4ea55d8ff3d96cc: 2 events, types={'cache.bypassed': 1, 'llm.attempt': 1}\n  cache_ref=88818bfb59c864f9ff08d293: 2 events, types={'cache.bypassed': 1, 'llm.attempt': 1}\nсерії замовлень клієнта за хвилину (за actor_ref):\n  actor_ref=286acf81a72cf9292e1bf958: до 10 замовлень/хв\n\n=== spend\nprovider attempts: 17; витрати: $0.00412240; вхідні токени: 1983; вихідні: 1168\nсередня вартість чернетки за спробами: $0.00041224\nневдалі спроби: $0.00060750; fallback: $0.00000000\nбез вартості: 0; оцінених: 10\nза моделлю:\n  nvidia/nemotron-3.5-super-vl-120b-a12b: $0.00412240\nза клієнтом (actor_ref):\n  286acf81a72cf9292e1bf958: $0.00412240\nза днем:\n  2026-12-06: $0.00412240\n\n=== cache\nвлучання: 0; промахи: 0; обходи fresh: 10; hit ratio: 0.0%\nвикликів провайдера: 17; оцінка збережених витрат кешем: $0.00000000",
+      "sample_log_lines": [
+        "{\"ts\": \"2026-12-06T21:19:38.904+00:00\", \"level\": \"INFO\", \"logger\": \"app.http\", \"event\": \"http.request\", \"request_id\": \"8f4248965f2b4c12bbaf7bf72f0c977f\", \"method\": \"GET\", \"route\": \"/api/health\", \"status\": 200, \"duration_ms\": 4.6}",
+        "{\"ts\": \"2026-12-06T21:19:39.428+00:00\", \"level\": \"INFO\", \"logger\": \"app.http\", \"event\": \"http.request\", \"request_id\": \"a6a407d83beb437d892d47651c17e004\", \"method\": \"GET\", \"route\": \"/api/requests\", \"status\": 200, \"duration_ms\": 2.0}",
+        "{\"ts\": \"2026-12-06T21:19:39.431+00:00\", \"level\": \"INFO\", \"logger\": \"app.http\", \"event\": \"http.request\", \"request_id\": \"382aead455514a14be3d55b17e959971\", \"method\": \"GET\", \"route\": \"/api/health\", \"status\": 200, \"duration_ms\": 1.1}",
+        "{\"ts\": \"2026-12-06T21:19:39.440+00:00\", \"level\": \"INFO\", \"logger\": \"app.jobs\", \"event\": \"draft.created\", \"request_id\": \"43ff564feb7948f2af7a7b2ed12cda55\", \"draft_id\": \"4ca8b7fe\", \"actor_ref\": \"286acf81a72cf9292e1bf958\", \"fresh\": true}",
+        "{\"ts\": \"2026-12-06T21:19:39.442+00:00\", \"level\": \"INFO\", \"logger\": \"app.http\", \"event\": \"http.request\", \"request_id\": \"43ff564feb7948f2af7a7b2ed12cda55\", \"method\": \"POST\", \"route\": \"/api/drafts\", \"status\": 202, \"duration_ms\": 7.9}",
+        "{\"ts\": \"2026-12-06T21:19:39.444+00:00\", \"level\": \"INFO\", \"logger\": \"app.gateway\", \"event\": \"cache.bypassed\", \"request_id\": \"43ff564feb7948f2af7a7b2ed12cda55\", \"draft_id\": \"4ca8b7fe\", \"sample_id\": \"d03\", \"actor_ref\": \"286acf81a72cf9292e1bf958\", \"cache_ref\": \"816a39ff8654ef34ea13dd87\", \"cached\": false, \"prompt_version\": \"drafts-v1\"}"
+      ]
+    },
+    "s03_pii_and_secret_audit": {
+      "passed": true,
+      "hits": [],
+      "checked_log_lines": 238
+    },
+    "s06_concurrency_queue": {
+      "passed": true,
+      "queue_ms_values": [
+        0.0,
+        525.3,
+        1041.0,
+        792.2,
+        842.5,
+        1047.4
+      ]
+    },
+    "s18_cost_without_usage_midstream": {
+      "passed": true,
+      "attempts_logged": 2,
+      "attempt_costs": [
+        [
+          0.0001893,
+          true,
+          "unavailable"
+        ],
+        [
+          0.0001893,
+          true,
+          "unavailable"
+        ]
+      ],
+      "draft_cost": 0.0003786,
+      "draft_cost_estimated": true
+    },
+    "s13_s14_s15_budget_lifecycle": {
+      "passed": true,
+      "warning_in_log": true,
+      "usage_warn_seen": false,
+      "exceeded_response": {
+        "http": 202,
+        "draft_error": {
+          "kind": "budget",
+          "message": "денний ліміт витрат 0.001800 $ вичерпано (витрачено 0.000329 $); відновиться 2026-12-07T00:00:00+00:00",
+          "retryable": false,
+          "request_id": "2aafb56b93dc48d6beba77f10f859dce",
+          "cost": null,
+          "cost_estimated": false
+        }
+      },
+      "cache_hit_while_exceeded": true,
+      "after_restart_http": 202,
+      "after_restart_body": {
+        "kind": "budget",
+        "message": "денний ліміт витрат 0.001800 $ вичерпано (витрачено 0.000329 $); відновиться 2026-12-07T00:00:00+00:00",
+        "retryable": false,
+        "request_id": "9492d5423800420d816506f7add109c5",
+        "cost": null,
+        "cost_estimated": false
+      },
+      "after_restart_retry_after": null
+    },
+    "s20_corrupt_state_files": {
+      "passed": true,
+      "cache_quarantined_count": 1,
+      "corrupt_budget_post_http": 503,
+      "corrupt_budget_post_body": {
+        "error": {
+          "kind": "budget_state",
+          "message": "Не вдалося перевірити стан денного бюджету; платні запити призупинено.",
+          "request_id": "f8243f6d7f32484e8fcf68e4b529e372"
+        }
+      },
+      "corrupt_budget_usage_http": 503
+    }
+  }
+}

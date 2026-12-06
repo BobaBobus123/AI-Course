@@ -1,31 +1,10 @@
-"""Денний ліміт витрат: скільки застосунок може витратити за добу.
+"""Application-wide daily spend limit with persistent reservations.
 
-Обмеження частоти з ПР10 рахує запити за хвилину і не завадить
-витратити місячний бюджет рівномірним потоком. Тут рахуються гроші за
-день на весь застосунок. Ліній дві: мʼяка — попередження на частці
-`WARN_AT` (оператор бачить, журнал отримує `WARNING`), жорстка —
-відмова після вичерпання.
-
-Модуль знає лише суму, ліміт і день. Шлюз (`app/gateway.py`) атомарно
-резервує верхню оцінку через `reserve()`, а після спроби уточнює її
-фактичною вартістю через `record()`; невикористану резервацію звільняє
-через `release()`. Веб-рівень показує витрачене й зарезервоване через
-`status()`.
-
-Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
-
-* кеш перевіряється до резервування: влучання не витрачає бюджет;
-* кожна платна спроба резервує оцінку prompt + максимальної відповіді,
-  а після неї резерв замінюється фактичною чи розрахованою вартістю;
-* стан на диску: лічильник у памʼяті обнулюється з перезапуском — і
-  перезапуск «поповнює» бюджет. Файл у `state/` з датою і сумою,
-  атомарний запис, як у ПР9;
-* межа доби: за яким часом — локальним чи UTC; коли саме відновлюється
-  ліміт і як це сказати операторові (`resets_at`);
-* чернетка, яка вже генерується, коли бюджет вичерпався посеред неї:
-  дати завершити чи перервати;
-* вартість `None` (не визначено): рахувати як нуль, як оцінку, чи
-  відмовляти, бо не знаємо, скільки витратили.
+The gateway checks the cache first, reserves a conservative estimate for
+each paid attempt, then settles actual or estimated cost. State is written
+atomically and uses UTC day boundaries. Invalid persisted state fails
+closed: paid generation receives a controlled budget-state error rather
+than resetting spend and risking a limit bypass.
 """
 
 import datetime
@@ -66,6 +45,10 @@ def settings() -> dict:
     return {"daily_usd": DAILY_USD, "warn_at": WARN_AT, "file": BUDGET_FILE, "timezone": "UTC"}
 
 
+class BudgetStateError(RuntimeError):
+    """Persisted budget state is invalid; paid generation must fail closed."""
+
+
 def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
@@ -76,6 +59,8 @@ def _read_state(day: str) -> tuple[float, dict[str, dict[str, float | str]]]:
     try:
         with open(BUDGET_FILE, "r", encoding="utf-8") as file:
             data = json.load(file)
+        if not isinstance(data, dict):
+            raise ValueError("budget root must be an object")
         spent = float(data.get("spent", 0)) if data.get("day") == day else 0.0
         if not math.isfinite(spent) or spent < 0:
             raise ValueError("invalid spent amount")
@@ -97,7 +82,13 @@ def _read_state(day: str) -> tuple[float, dict[str, dict[str, float | str]]]:
                 }
         return spent, reservations
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        raise RuntimeError(f"Unable to load daily budget state: {exc}") from exc
+        _log.exception(
+            "budget.state.invalid",
+            extra={"reason": type(exc).__name__},
+        )
+        raise BudgetStateError(
+            "Не вдалося перевірити стан денного бюджету; платні запити призупинено."
+        ) from exc
 
 
 def _read(day: str) -> float:

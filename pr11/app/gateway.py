@@ -1,78 +1,13 @@
-"""Заготовка з ПР10. Замініть цей файл своїм `pr10/app/gateway.py` і
-допишіть те, що перелічено нижче.
+"""Єдиний шлюз моделі: retry, timeout, cache, budget та telemetry.
 
-Що додати в ПР11:
-
-* журнал: запис на кожну спробу — початок і кінець — та підсумок на
-  запит. Поля: ідентифікатори запиту й чернетки (з `Request.metadata`),
-  клієнт, спроба, провайдер, модель, яка відповіла, версія prompt, час
-  очікування в черзі одночасності, час до першого фрагмента, тривалість,
-  статус або вид збою, запасний варіант, токени, вартість, кеш. Рівень:
-  `INFO` для штатного, `WARNING` для повтору й запасного варіанту,
-  `ERROR` для остаточного збою. Без тексту повідомлень і без ключа;
-* кеш: перед першою спробою — `cache.get(cache.make_key(...))`.
-  Влучання — результат із `cached=True` без звертання до провайдера,
-  але фрагменти споживачеві все одно віддаються (одним шматком чи
-  кількома — ваше рішення). Промах — після вдалої генерації
-  `cache.put`. Прапорець `fresh` у `metadata` оминає читання кешу
-  (а запис?). Запасний варіант і підставний провайдер — кешувати чи ні;
-* бюджет: після промаху кешу шлюз резервує очікувану вартість кожної
-  платної спроби; після неї резерв замінюється фактичною вартістю.
-  Вичерпано — `ProviderError(kind="budget", retryable=False)` з
-  повідомленням для людини й часом відновлення, без повторів;
-* вартість: `costs.estimate(usage, ...)` після кожного звертання → у
-  `Result.cost`, `Result.cost_estimated` і в журнал; `usage` зі
-  streaming — див. провайдера.
-
-Шлюз і далі не знає, як влаштовані журнал, кеш, бюджет і ціни: він
-викликає `cache.get/put`, `budget.check/record`, `costs.estimate` і
-`logging` — і все.
-
-Нижче — заготовка ПР10 без змін.
-
-Шлюз до моделі: єдиний шлях, яким застосунок звертається до
-провайдера.
-
-Решта застосунку не викликає провайдерів напряму. Вона каже шлюзу
-«згенеруй» — і отримує або результат, або контрольовану помилку. Між
-цими двома подіями шлюз робить те, що не повинен робити ані провайдер,
-ані веб-рівень, ані фонова задача:
-
-* обирає провайдера за конфігурацією (`LLM_PROVIDER`) і запасний
-  варіант (`LLM_FALLBACK`);
-* тримає таймаути: на спробу, на бездіяльність у streaming, на весь
-  запит разом зі спробами;
-* повторює спроби — лише ті збої, які має сенс повторювати, з
-  наростаючою паузою й випадковою часткою, не більше `MAX_ATTEMPTS`
-  і не довше за `TOTAL_TIMEOUT`;
-* обмежує кількість одночасних звертань до провайдера на весь
-  застосунок (`MAX_CONCURRENT`);
-* перериває роботу, коли той, хто просив, передумав;
-* повідомляє, що відбувається: яка спроба, який провайдер, чи це
-  запасний варіант — щоб сторінка могла це показати.
-
-Шлюз не знає, що саме генерується (чернетка відповіді чи щось інше) і
-звідки прийшов запит (сторінка, тест, скрипт). Він знає лише
-`providers.base`.
-
-Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
-
-* три таймаути — на спробу, на бездіяльність, на весь запит. Який
-  ловить що, і що стається, коли спливає кожен із них посеред
-  streaming, коли частину тексту вже віддано;
-* які `kind` повторювати, а які ні; що робити з `retry_after` від
-  провайдера, якщо він більший за ваш бюджет часу;
-* чи повторювати спробу після того, як перший фрагмент уже віддано
-  споживачеві. Якщо так — як сказати йому «починаємо спочатку»;
-* коли вмикати запасний варіант: після всіх спроб, після першої, одразу
-  на певних видах збою? Що з результату має сказати, що він запасний;
-* що означає `MAX_CONCURRENT`, коли місця немає: чекати (скільки?) чи
-  відмовляти одразу — і як це відрізняється від обмеження частоти для
-  клієнтів у `app/limits.py`;
-* як передавати фрагменти й стан назовні: зворотний виклик, генератор,
-  черга? Як дізнаватися про скасування між фрагментами й між спробами;
-* що потрапляє в підсумок для журналу: спроби, провайдер, модель, час
-  до першого фрагмента, загальний час, токени.
+Інші модулі звертаються тільки до `generate`; шлюз знає контракт
+провайдера і викликає окремі функції кешу, бюджету та вартості. Таймаути
+на спробу/stream-idle/весь запит і ліміт одночасності налаштовуються через
+`.env`. Повторюються лише тимчасові помилки, з backoff/jitter та
+врахуванням `Retry-After`; fallback запускається після невдалих спроб.
+Запасні відповіді не кешуються. Для журналу використовуються
+псевдонімізовані actor/cache fingerprints; текст prompt і відповідей
+ніколи не пишеться.
 """
 
 import logging
@@ -87,7 +22,7 @@ from typing import Callable
 from dotenv import load_dotenv
 
 from .providers.base import Provider, Request, Result
-from . import budget, cache, costs
+from . import budget, cache, costs, telemetry
 from .providers.base import Chunk, ProviderError
 
 load_dotenv()
@@ -289,6 +224,8 @@ def _record_attempt(
         "request_id": request.metadata.get("request_id"),
         "sample_id": request.metadata.get("sample_id"),
         "draft_id": draft_id,
+        "actor_ref": request.metadata.get("actor_ref"),
+        "cache_ref": request.metadata.get("cache_ref"),
         "attempt": attempt,
         "provider": provider,
         "model": model,
@@ -336,12 +273,16 @@ def generate(request: Request, on_delta: Callable[[str], None],
     request.metadata.setdefault("provider", PROVIDER)
     prompt_version = str(request.metadata.get("prompt_version", "unknown"))
     key = cache.make_key(request, prompt_version)
+    cache_ref = telemetry.fingerprint(key)
+    request.metadata["cache_ref"] = cache_ref
     if request.metadata.get("fresh"):
         cache.bypassed()
         _log.info("cache.bypassed", extra={
             "request_id": request.metadata.get("request_id"),
             "draft_id": request.metadata.get("draft_id"),
             "sample_id": request.metadata.get("sample_id"),
+            "actor_ref": request.metadata.get("actor_ref"),
+            "cache_ref": cache_ref,
             "cached": False,
             "prompt_version": prompt_version,
         })
@@ -352,16 +293,30 @@ def generate(request: Request, on_delta: Callable[[str], None],
                 "request_id": request.metadata.get("request_id"),
                 "draft_id": request.metadata.get("draft_id"),
                 "sample_id": request.metadata.get("sample_id"),
+                "actor_ref": request.metadata.get("actor_ref"),
+                "cache_ref": cache_ref,
                 "provider": cached_result.provider,
                 "model": cached_result.model,
                 "prompt_version": prompt_version,
                 "cached": True,
             })
-            return replace(cached_result, cost=0.0, cost_estimated=False, cached=True)
-        _log.info("cache.miss", extra={
+            cached_result = replace(
+                cached_result,
+                usage={"prompt_tokens": 0, "completion_tokens": 0},
+                cost=0.0,
+                cost_estimated=False,
+                cached=True,
+            )
+            if cached_result.text:
+                on_delta(cached_result.text)
+            return cached_result
+        cache_enabled = bool(cache.settings()["enabled"])
+        _log.info("cache.miss" if cache_enabled else "cache.disabled", extra={
             "request_id": request.metadata.get("request_id"),
             "draft_id": request.metadata.get("draft_id"),
             "sample_id": request.metadata.get("sample_id"),
+            "actor_ref": request.metadata.get("actor_ref"),
+            "cache_ref": cache_ref,
             "provider": request.metadata.get("provider"),
             "model": request.model or MODEL,
             "prompt_version": prompt_version,
@@ -397,6 +352,8 @@ def generate(request: Request, on_delta: Callable[[str], None],
                     "request_id": request.metadata.get("request_id"),
                     "draft_id": request.metadata.get("draft_id"),
                     "sample_id": request.metadata.get("sample_id"),
+                    "actor_ref": request.metadata.get("actor_ref"),
+                    "cache_ref": request.metadata.get("cache_ref"),
                     "provider": provider_name,
                     "prompt_version": prompt_version,
                     "cached": False,
@@ -435,6 +392,12 @@ def generate(request: Request, on_delta: Callable[[str], None],
                             str(exc),
                             retryable=False,
                         ) from exc
+                    except budget.BudgetStateError as exc:
+                        raise ProviderError(
+                            "budget_state",
+                            str(exc),
+                            retryable=False,
+                        ) from exc
 
                 attempt_number += 1
                 on_status({
@@ -465,6 +428,14 @@ def generate(request: Request, on_delta: Callable[[str], None],
                 except ProviderError as exc:
                     error = exc
                 except Exception as exc:
+                    _log.exception("llm.internal_error", extra={
+                        "request_id": request.metadata.get("request_id"),
+                        "draft_id": request.metadata.get("draft_id"),
+                        "actor_ref": request.metadata.get("actor_ref"),
+                        "cache_ref": request.metadata.get("cache_ref"),
+                        "provider": provider_name,
+                        "model": getattr(provider, "model", request.model or MODEL or ""),
+                    })
                     error = ProviderError(
                         "unknown",
                         "Під час генерації сталася внутрішня помилка.",
@@ -544,6 +515,8 @@ def generate(request: Request, on_delta: Callable[[str], None],
                     "request_id": request.metadata.get("request_id"),
                     "draft_id": request.metadata.get("draft_id"),
                     "sample_id": request.metadata.get("sample_id"),
+                    "actor_ref": request.metadata.get("actor_ref"),
+                    "cache_ref": request.metadata.get("cache_ref"),
                     "attempt": attempt_number,
                     "provider": provider_name,
                     "kind": last_error.kind,

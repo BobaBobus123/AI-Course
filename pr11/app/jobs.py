@@ -1,30 +1,12 @@
-"""Заготовка з ПР10. Замініть цей файл своїм `pr10/app/jobs.py` і
-допишіть те, що перелічено нижче.
+"""Persistent registry and background execution for response drafts.
 
-Що додати в ПР11:
+The HTTP layer starts work and receives a draft ID immediately. Each job
+stores its state/events outside the request process, carries request/draft
+IDs into provider logs, and reaches a terminal state on success, provider
+failure or cancellation. The module calls the gateway but does not know
+provider or cache internals.
 
-* ідентифікатор запиту: фонова робота виконується в іншому потоці, і
-  контекстна змінна `telemetry.request_id_var` там порожня. Передайте
-  ідентифікатор явно (у `Draft`, у `Request.metadata`, в `extra`
-  кожного запису) або запустіть роботу в копії контексту
-  (`contextvars.copy_context().run`). Усі записи чернетки мають містити
-  `draft_id` і `request_id`;
-* журнал: `draft.created` (звернення, клієнт, fresh) і `draft.done` /
-  `draft.failed` / `draft.cancelled` (спроб, провайдер, кеш, вартість,
-  тривалість). Текст чернетки — ні;
-* прапорець `fresh` з `POST /api/drafts`: `start(sample, client,
-  fresh=False)` → `Request.metadata` → шлюз оминає кеш. Сигнатуру
-  заготовки нижче вже змінено — змініть і свою;
-* у `Draft`, знімку й події `done` — `cached`, `cost`, `cost_estimated`:
-  сторінка показує їх, якщо вони є;
-* відмова через бюджет: шлюз підіймає `ProviderError(kind="budget")` —
-  це подія `error` з `retryable=False` і часом відновлення в
-  повідомленні. Чи перевіряти бюджет ще й до запуску роботи, щоб
-  оператор дізнався одразу, — див. `main.py`.
-
-Нижче — заготовка ПР10 без змін.
-
-Фонові задачі: чернетка генерується не в HTTP-запиті, а окремо.
+Фонова генерація: чернетка виконується окремо від HTTP-запиту.
 
 `POST /api/drafts` повертається одразу з номером чернетки, а робота
 триває у фоні: сторінка дізнається про стан через потік подій
@@ -33,30 +15,10 @@
 прив'язана до одного HTTP-зʼєднання: сторінку можна перезавантажити,
 а потім відкрити ту саму чернетку й побачити все, що встигло статися.
 
-Модуль не знає, як влаштований шлюз і що саме генерується; він знає
-лише `Draft`, події і те, що робота виконується не в потоці запиту.
-
-Що тут дано готовим — реєстр чернеток і події. `emit` додає подію до
-журналу чернетки й будить тих, хто чекає; `subscribe` віддає події
-від указаного номера і далі в міру надходження, доки чернетка не
-дійде до кінцевого статусу. Веб-рівень перетворює це на
-server-sent events; реалізація фонової роботи до цього не торкається.
-
-Заготовки — `start` і `cancel`. Рішення з розділу 2 практичної роботи:
-
-* у чому виконувати: потік на чернетку, пул потоків, asyncio-задача?
-  Що обмежує кількість одночасних робіт — це чи шлюз;
-* порядок дій у фоновій роботі: яку подію й який статус виставити
-  спершу, що робити з фрагментами, що — з результатом і з помилкою.
-  Жоден виняток не має лишити чернетку в стані `running`;
-* скасування — спільне: фонова робота сама перевіряє прапорець між
-  фрагментами й спробами. Хто його ставить, де він живе, що
-  відбувається з текстом, який уже надіслано, і чи може скасована
-  чернетка потім стати `done`, якщо потік завершився пізніше;
-* `cancel` для чернетки, яка вже завершена чи не існує, — помилка якого
-  роду і з яким HTTP-статусом;
-* що буває зі старими чернетками: реєстр у памʼяті росте з кожною.
-  Скільки тримати і коли прибирати.
+Модуль не знає внутрішньої будови провайдера й кешу. Реєстр зберігає
+чернетки та події на диску; фонова робота перевіряє скасування між
+фрагментами й спробами. Ідентифікатор клієнта у журнал потрапляє лише
+як HMAC fingerprint, ніколи як початкове значення.
 
 Події, які розуміє сторінка (інші вона показує як є):
 
@@ -262,7 +224,21 @@ def _load_saved() -> None:
             _order.append(draft.draft_id)
         _order.sort(key=lambda draft_id: _drafts[draft_id].created_at, reverse=True)
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        raise RuntimeError(f"Unable to load saved drafts from {DRAFTS_FILE}: {exc}") from exc
+        backup_path = f"{DRAFTS_FILE}.corrupt-{time.time_ns()}-{uuid.uuid4().hex[:8]}"
+        try:
+            os.replace(DRAFTS_FILE, backup_path)
+        except OSError:
+            _logger.exception(
+                "drafts.quarantine.failed",
+                extra={"reason": type(exc).__name__},
+            )
+            return
+        _drafts.clear()
+        _order.clear()
+        _logger.error(
+            "drafts.file.quarantined",
+            extra={"reason": type(exc).__name__},
+        )
 
 
 def new_draft(request_id: str, client: str, trace_id: str | None = None) -> Draft:
@@ -340,6 +316,7 @@ def start(sample: dict, client: str, fresh: bool = False) -> Draft:
     _logger.info("draft.created", extra={
         "request_id": trace_id,
         "draft_id": draft.draft_id,
+        "actor_ref": telemetry.fingerprint(client),
         "fresh": bool(fresh),
     })
     context = contextvars.copy_context()
@@ -370,8 +347,9 @@ def start(sample: dict, client: str, fresh: bool = False) -> Draft:
         _logger.error("draft.failed", extra={
             "request_id": trace_id,
             "draft_id": draft.draft_id,
+            "actor_ref": telemetry.fingerprint(draft.client),
             "kind": "internal_error",
-        })
+        }, exc_info=True)
         raise RuntimeError("Unable to start background draft generation") from exc
     return draft
 
@@ -398,6 +376,7 @@ def cancel(draft_id: str) -> Draft:
     _logger.info("draft.cancelled", extra={
         "request_id": draft.trace_id,
         "draft_id": draft.draft_id,
+        "actor_ref": telemetry.fingerprint(draft.client),
     })
     return draft
 
@@ -424,6 +403,7 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
             "request_id": draft.trace_id,
             "draft_id": draft.draft_id,
             "sample_id": draft.request_id,
+            "actor_ref": telemetry.fingerprint(draft.client),
             "fresh": fresh,
         })
 
@@ -433,6 +413,10 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
             with _changed:
                 if draft.status != "running":
                     return
+                draft.elapsed.setdefault(
+                    "first_token",
+                    round(time.perf_counter() - started, 2),
+                )
                 draft.text += text
                 draft.events.append({
                     "id": len(draft.events) + 1,
@@ -479,7 +463,7 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
             draft.cost_estimated = result.cost_estimated
             draft.cached = result.cached
             draft.warnings = warnings
-            draft.elapsed = {"total": round(time.perf_counter() - started, 2)}
+            draft.elapsed["total"] = round(time.perf_counter() - started, 2)
             draft.status = "done"
             draft.events.append({
                 "id": len(draft.events) + 1,
@@ -503,6 +487,7 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
         _logger.info("draft.done", extra={
             "request_id": draft.trace_id,
             "draft_id": draft.draft_id,
+            "actor_ref": telemetry.fingerprint(draft.client),
             "attempts": draft.attempts,
             "provider": draft.provider,
             "model": draft.model,
@@ -534,6 +519,7 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
         _logger.warning("draft.failed", extra={
             "request_id": draft.trace_id,
             "draft_id": draft.draft_id,
+            "actor_ref": telemetry.fingerprint(draft.client),
             "kind": exc.kind,
             "attempts": draft.attempts,
             "cost": draft.cost,
@@ -562,11 +548,12 @@ def _run_draft(draft: Draft, sample: dict, fresh: bool) -> None:
         _logger.error("draft.failed", extra={
             "request_id": draft.trace_id,
             "draft_id": draft.draft_id,
+            "actor_ref": telemetry.fingerprint(draft.client),
             "kind": "internal_error",
             "error_type": type(exc).__name__,
             "cost": draft.cost,
             "cost_estimated": draft.cost_estimated,
-        })
+        }, exc_info=True)
     finally:
         telemetry.draft_id_var.reset(draft_token)
         telemetry.request_id_var.reset(request_token)
