@@ -1,488 +1,258 @@
-<meta charset="utf-8">
-<title>Звернення клієнтів — ПР9</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { max-width: 68rem; margin: 2.5rem auto; padding: 0 1.25rem;
-         font: 16px/1.55 system-ui, sans-serif; }
-  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
-  h2 { font-size: 1.05rem; margin: 2rem 0 .6rem; display: flex; gap: .75rem; align-items: baseline; }
-  h3 { font-size: .95rem; margin: 1.1rem 0 .4rem; }
-  p.lead { margin-top: 0; opacity: .75; }
-  form { display: grid; gap: .6rem; margin-bottom: 1.25rem; }
-  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-  textarea { flex: 1; min-width: 16rem; min-height: 4.5rem; padding: .5rem .7rem; font: inherit;
-             border: 1px solid #8886; border-radius: .4rem; resize: vertical; }
-  input[type=text] { flex: 1; min-width: 12rem; padding: .35rem .6rem; font: inherit; font-size: .9rem;
-                     border: 1px solid #8886; border-radius: .4rem; }
-  select { padding: .35rem .5rem; font: inherit; border: 1px solid #8886; border-radius: .4rem; }
-  label { font-size: .9rem; opacity: .85; display: inline-flex; gap: .35rem; align-items: center; }
-  button { padding: .5rem 1.1rem; font: inherit; border: 0; border-radius: .4rem;
-           background: #2563eb; color: #fff; cursor: pointer; }
-  button.secondary { background: #8883; color: inherit; padding: .35rem .8rem; font-size: .9rem; }
-  button.approve { background: #16a34a; padding: .35rem .9rem; font-size: .9rem; }
-  button.reject { background: #dc2626; padding: .35rem .9rem; font-size: .9rem; }
-  button[disabled] { opacity: .55; cursor: default; }
-  .box { border: 1px solid #8886; border-radius: .4rem; padding: .8rem 1rem; }
-  .box.error { border-color: #dc2626; }
-  .reply { white-space: pre-wrap; }
-  .empty { opacity: .6; font-size: .9rem; }
-  .meta-line { margin-top: .6rem; font-size: .85rem; opacity: .75; }
-  .head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
-  .mono { font-family: ui-monospace, monospace; font-size: .85rem; }
-  .muted { font-size: .8rem; opacity: .7; }
-  .badge { display: inline-block; font-size: .75rem; padding: .05rem .5rem; border-radius: 1rem; background: #8883; }
-  .badge.ok, .badge.done { background: #16a34a33; }
-  .badge.waiting, .badge.awaiting_approval, .badge.needs_info { background: #2563eb33; }
-  .badge.rejected, .badge.handed_off { background: #d9770633; }
-  .badge.error, .badge.failed, .badge.stopped { background: #dc262633; }
-  .kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; padding: .05rem .4rem;
-          border-radius: .3rem; border: 1px solid #8886; }
-  .kind.model { border-color: #7c3aed; } .kind.tool { border-color: #0891b2; }
-  .kind.code { border-color: #8888; } .kind.human { border-color: #d97706; }
-  .step, .call, .pending { border: 1px solid #8886; border-radius: .4rem; padding: .5rem .7rem; margin-bottom: .5rem; font-size: .9rem; }
-  .pending { border-color: #d97706; }
-  .step .name, .call .name { font-weight: 600; font-family: ui-monospace, monospace; }
-  .step .time, .call .time { margin-left: auto; font-size: .8rem; opacity: .7; font-variant-numeric: tabular-nums; }
-  .detail { margin-top: .3rem; }
-  pre { margin: .3rem 0 0; padding: .4rem .6rem; background: #8881; border-radius: .3rem;
-        font-size: .8rem; white-space: pre-wrap; word-break: break-word; max-height: 16rem; overflow: auto; }
-  .label { font-size: .75rem; opacity: .7; margin-top: .4rem; }
-  .meters { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .6rem; font-size: .85rem; }
-  .meter { min-width: 11rem; }
-  .meter .bar { height: .35rem; border-radius: .2rem; background: #8883; overflow: hidden; margin-top: .15rem; }
-  .meter .fill { height: 100%; background: #2563eb; }
-  .meter .fill.over { background: #dc2626; }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #8884; vertical-align: top; }
-  tr.clickable { cursor: pointer; }
-  tr.clickable:hover { background: #8881; }
-  .text-cell { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-</style>
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сузірʼя — звернення клієнтів</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f3f5f9; }
+    body { max-width: 1080px; margin: 0 auto; padding: 24px; }
+    h1, h2 { margin-top: 0; }
+    section, article { background: white; border: 1px solid #dce2ec; border-radius: 12px; padding: 18px; margin: 14px 0; }
+    label { display: block; margin: 10px 0 5px; font-weight: 600; }
+    input, select, textarea, button { font: inherit; padding: 9px 11px; border: 1px solid #bac5d6; border-radius: 7px; }
+    input, select, textarea { max-width: 100%; box-sizing: border-box; }
+    textarea { width: 100%; min-height: 92px; }
+    button { cursor: pointer; background: #1d4ed8; border-color: #1d4ed8; color: white; margin: 5px 5px 5px 0; }
+    button.secondary { background: white; color: #172033; border-color: #bac5d6; }
+    button.danger { background: #a32323; border-color: #a32323; }
+    .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+    .row > div { flex: 1; min-width: 220px; }
+    .muted { color: #526078; }
+    .error { color: #a32323; white-space: pre-wrap; }
+    .status { font-weight: 700; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f8fb; padding: 12px; border-radius: 8px; }
+    .steps { display: grid; gap: 8px; }
+    .step { border-left: 4px solid #6084d8; padding: 8px 12px; background: #f7f8fb; }
+    .step small { color: #526078; }
+  </style>
+</head>
+<body>
+  <h1>Обробка звернень магазину «Сузірʼя»</h1>
+  <p class="muted">У workflow порядок кроків визначає код. Дії зі змінами чекають окремого рішення оператора.</p>
 
-<h1>Звернення клієнтів магазину «Сузірʼя»</h1>
-<p class="lead">Клієнт пише звернення — повернення, скасування, питання про замовлення. Workflow розбирає його, збирає дані інструментами, зупиняється перед дією зі змінами, доки оператор не підтвердить, і відповідає клієнтові. Для порівняння те саме звернення можна віддати агентові з ПР8.</p>
+  <section>
+    <h2>Сесія клієнта</h2>
+    <div class="row">
+      <div>
+        <label for="customer">Демо-клієнт</label>
+        <select id="customer"></select>
+      </div>
+      <div><button id="selectCustomer">Увійти як клієнт</button><span id="sessionState" class="muted"></span></div>
+    </div>
+  </section>
 
-<form id="form">
-  <div class="row">
-    <label>клієнт <select id="customer"></select></label>
-    <label>токен оператора
-      <input id="operator-token" type="password" autocomplete="current-password">
-    </label>
-    <button type="button" class="secondary" id="operator-login">Увійти оператором</button>
-    <label><input type="radio" name="mode" value="workflow" checked> workflow</label>
-    <label><input type="radio" name="mode" value="agent"> агент із ПР8</label>
-    <button type="button" class="secondary" id="reset" title="Повернути дані магазину до початкового стану; збережені звернення лишаються">скинути дані магазину</button>
-  </div>
-  <div class="muted" id="operator-status"></div>
-  <div class="row">
-    <textarea id="text" placeholder="Хочу повернути робот-пилосос із замовлення 10412, він не підійшов за розміром." required></textarea>
-    <button type="submit" id="send">Надіслати</button>
-  </div>
-</form>
+  <section>
+    <h2>Нове звернення</h2>
+    <label for="requestText">Текст звернення</label>
+    <textarea id="requestText" maxlength="4000" placeholder="Наприклад: Хочу повернути товар із замовлення..."></textarea>
+    <div>
+      <button id="runWorkflow">Обробити workflow</button>
+      <button id="runAgent" class="secondary">Обробити агентом ПР8</button>
+    </div>
+    <p id="requestError" class="error"></p>
+  </section>
 
-<section id="result"><div class="box empty">Результату ще немає.</div></section>
+  <section id="result" hidden>
+    <h2>Результат</h2>
+    <p>Статус: <span id="runStatus" class="status"></span></p>
+    <p id="answer"></p>
+    <p id="runError" class="error" hidden></p>
+    <p id="limits" class="muted"></p>
+    <h3>Журнал кроків</h3>
+    <div id="steps" class="steps"></div>
+  </section>
 
-<h2>Черга оператора <button type="button" class="secondary" id="refresh-queue">оновити</button></h2>
-<div id="queue" class="empty">Ще не завантажено.</div>
+  <section>
+    <h2>Мої звернення</h2>
+    <button id="refreshRuns" class="secondary">Оновити список</button>
+    <div id="runs"></div>
+  </section>
 
-<h2>Усі звернення <button type="button" class="secondary" id="refresh-runs">оновити</button></h2>
-<div id="runs" class="empty">Ще не завантажено.</div>
+  <section>
+    <h2>Черга оператора</h2>
+    <div class="row">
+      <div>
+        <label for="operatorToken">Операторський токен</label>
+        <input id="operatorToken" type="password" autocomplete="off">
+      </div>
+      <div><button id="operatorLogin" class="secondary">Увійти оператором</button><button id="operatorRefresh" class="secondary">Оновити чергу</button><button id="operatorReset" class="secondary">Скинути дані магазину</button></div>
+    </div>
+    <p id="operatorMessage" class="muted"></p>
+    <div id="queue"></div>
+  </section>
 
-<script>
-  // Статус очікування підтвердження. Якщо у вашому workflow він
-  // називається інакше, змініть тут.
-  const WAITING_STATUS = 'awaiting_approval';
-
-  const STATUS_TEXT = {
-    ok: 'виконано', rejected: 'відхилено', error: 'помилка', waiting: 'очікує', skipped: 'пропущено',
-    running: 'виконується', awaiting_approval: 'чекає підтвердження', needs_info: 'потрібне уточнення',
-    handed_off: 'передано оператору', done: 'завершено', stopped: 'зупинено', failed: 'збій',
-  };
-  const KIND_TEXT = { model: 'модель', tool: 'інструмент', code: 'код', human: 'людина' };
-
-  const form = document.getElementById('form');
-  const send = document.getElementById('send');
-  const customerSelect = document.getElementById('customer');
-  const resultBox = document.getElementById('result');
-  const queueBox = document.getElementById('queue');
-  const runsBox = document.getElementById('runs');
-  const operatorStatus = document.getElementById('operator-status');
-  const customers = {};
-  let operatorLoggedIn = false;
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
-
-  function pretty(value) {
-    if (value === null || value === undefined) return '';
-    if (typeof value === 'string') {
-      try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return value; }
+  <script>
+    const $ = (id) => document.getElementById(id);
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+      return payload;
     }
-    return JSON.stringify(value, null, 2);
-  }
-
-  function badge(status) {
-    return el('span', `badge ${status}`, STATUS_TEXT[status] || status);
-  }
-
-  function tokens(usage) {
-    if (!usage) return null;
-    if (typeof usage.total_tokens === 'number') return usage.total_tokens;
-    const p = usage.prompt_tokens, c = usage.completion_tokens;
-    return (typeof p === 'number' || typeof c === 'number') ? (p || 0) + (c || 0) : null;
-  }
-
-  function seconds(elapsed) {
-    if (!elapsed) return null;
-    if (typeof elapsed.total === 'number') return elapsed.total;
-    const values = Object.values(elapsed).filter((v) => typeof v === 'number');
-    return values.length ? values.reduce((a, b) => a + b, 0) : null;
-  }
-
-  async function getJSON(url, options) {
-    const response = await fetch(url, options);
-    let data;
-    try { data = await response.json(); } catch { data = {}; }
-    if (!response.ok) throw new Error(data.detail ? String(data.detail) : `Помилка ${response.status}`);
-    return data;
-  }
-
-  function showError(message) {
-    resultBox.innerHTML = '';
-    resultBox.append(el('div', 'box error', message));
-  }
-
-  async function loadCustomers() {
-    try {
-      const list = await getJSON('/api/customers');
-      for (const c of list) {
-        customers[c.customer_id] = c.name;
-        const option = el('option', '', `${c.name} · ${c.city} (${c.customer_id})`);
-        option.value = c.customer_id;
-        customerSelect.appendChild(option);
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+    function showRun(run) {
+      $("result").hidden = false;
+      $("runStatus").textContent = run.status || "невідомо";
+      $("answer").textContent = run.answer || "Очікується рішення оператора.";
+      const error = $("runError");
+      error.hidden = !run.error;
+      error.textContent = run.error
+        ? `${run.error.code || "error"}: ${run.error.message || "Причину не вказано."}`
+        : "";
+      const limits = run.limits || {};
+      const maxSteps = limits.max_steps ? `/${limits.max_steps}` : "";
+      const maxTime = limits.timeout_seconds ? `/${limits.timeout_seconds}` : "";
+      const maxTokens = limits.token_budget ? `/${limits.token_budget}` : "";
+      $("limits").textContent =
+        `Режим: ${run.mode || "workflow"} · Модель: ${limits.model || "—"} · ` +
+        `кроки: ${limits.step_count || 0}${maxSteps} · виклики моделі: ${limits.model_calls || 0} · ` +
+        `токени: ${limits.tokens_used || 0}${maxTokens}${limits.tokens_estimated ? " (оцінка)" : ""} · ` +
+        `автоматичний час: ${Number(limits.elapsed_seconds || 0).toFixed(2)}${maxTime} с`;
+      const steps = $("steps");
+      steps.replaceChildren();
+      for (const step of run.steps || []) {
+        const card = element("div", undefined, "step");
+        card.append(element("strong", `${step.number}. ${step.type}: ${step.name} — ${step.status}`));
+        card.append(element("small", ` · ${Number(step.elapsed_seconds || 0).toFixed(2)} с`));
+        const details = document.createElement("details");
+        details.append(element("summary", "Вхід і результат"));
+        details.append(element("pre", JSON.stringify({ received: step.received, returned: step.returned }, null, 2)));
+        card.append(details);
+        steps.append(card);
       }
-      const session = await getJSON('/api/session');
-      customerSelect.value = session.customer_id || (list[0] && list[0].customer_id) || '';
-      if (customerSelect.value && !session.customer_id) {
-        await getJSON('/api/session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ customer_id: customerSelect.value }),
+    }
+    async function loadCustomers() {
+      const customers = await api("/api/customers");
+      const select = $("customer");
+      select.replaceChildren();
+      for (const customer of customers) {
+        const option = document.createElement("option");
+        option.value = customer.customer_id;
+        option.textContent = `${customer.name} (${customer.customer_id}, ${customer.city})`;
+        select.append(option);
+      }
+    }
+    async function chooseCustomer() {
+      try {
+        const result = await api("/api/session", {
+          method: "POST",
+          body: JSON.stringify({ customer_id: $("customer").value })
         });
+        $("sessionState").textContent = ` Активний клієнт: ${result.customer.name}`;
+        $("requestError").textContent = "";
+        await loadRuns();
+      } catch (error) {
+        $("requestError").textContent = error.message;
       }
-      operatorLoggedIn = session.operator === true;
-      operatorStatus.textContent = operatorLoggedIn
-        ? 'Оператор увійшов.'
-        : 'Клієнт визначається signed session. Для черги та рішень потрібен вхід оператора.';
-    } catch {
-      customerSelect.appendChild(el('option', '', 'не вдалося завантажити'));
     }
-  }
-
-  // ------------------------------------------------------------ workflow
-
-  function meter(label, used, limit, unit) {
-    const box = el('div', 'meter');
-    const usedText = used === null ? '?' : (unit === 'с' ? used.toFixed(1) : used);
-    box.append(el('div', '', `${label}: ${usedText} з ${limit ?? '?'}${unit ? ' ' + unit : ''}`));
-    if (used !== null && limit) {
-      const bar = el('div', 'bar');
-      const fill = el('div', used > limit ? 'fill over' : 'fill');
-      fill.style.width = `${Math.min(100, (used / limit) * 100)}%`;
-      bar.append(fill);
-      box.append(bar);
-    }
-    return box;
-  }
-
-  function renderPending(pending) {
-    const div = el('div', 'pending');
-    if (typeof pending !== 'object') { div.append(el('pre', '', pretty(pending))); return div; }
-    const { summary, tool, arguments: args, grounds, ...rest } = pending;
-    if (summary) div.append(el('div', '', summary));
-    if (tool) div.append(el('div', 'mono', `${tool}(${args ? JSON.stringify(args) : ''})`));
-    if (grounds) { div.append(el('div', 'label', 'підстави')); div.append(el('pre', '', pretty(grounds))); }
-    if (Object.keys(rest).length) { div.append(el('div', 'label', 'інше')); div.append(el('pre', '', pretty(rest))); }
-    return div;
-  }
-
-  function renderStep(s) {
-    const div = el('div', 'step');
-    const head = el('div', 'head');
-    head.append(el('span', 'muted', `#${s.n}`));
-    head.append(el('span', `kind ${s.kind}`, KIND_TEXT[s.kind] || s.kind));
-    head.append(el('span', 'name', s.name));
-    head.append(badge(s.status));
-    const t = tokens(s.usage);
-    if (t !== null) head.append(el('span', 'muted', `${t} токенів`));
-    if (typeof s.elapsed === 'number') head.append(el('span', 'time', `${(s.elapsed * 1000).toFixed(0)} мс`));
-    div.append(head);
-    if (s.detail) div.append(el('div', 'detail', s.detail));
-    if (s.input !== null && s.input !== undefined) {
-      div.append(el('div', 'label', 'отримав'));
-      div.append(el('pre', '', pretty(s.input)));
-    }
-    if (s.output !== null && s.output !== undefined) {
-      div.append(el('div', 'label', 'повернув'));
-      div.append(el('pre', '', pretty(s.output)));
-    }
-    return div;
-  }
-
-  function renderRun(run) {
-    resultBox.innerHTML = '';
-    const box = el('div', 'box');
-    const head = el('div', 'head');
-    head.append(el('strong', '', `Звернення ${run.run_id}`));
-    head.append(badge(run.status));
-    if (run.route) head.append(el('span', 'muted', `вид: ${run.route}`));
-    head.append(el('span', 'muted', `${customers[run.customer_id] || ''} (${run.customer_id})`));
-    box.append(head);
-    box.append(el('div', 'meta-line', `«${run.text}»`));
-
-    if (run.stopped) box.append(el('div', 'detail', `Причина зупинки: ${run.stopped}`));
-
-    const limits = run.limits || {};
-    const meters = el('div', 'meters');
-    meters.append(meter('кроків', (run.steps || []).length, limits.max_steps, ''));
-    meters.append(meter('час', seconds(run.elapsed), limits.timeout, 'с'));
-    meters.append(meter('токенів', tokens(run.usage), limits.token_budget, ''));
-    box.append(meters);
-
-    if (run.pending) {
-      box.append(el('h3', '', run.status === WAITING_STATUS ? 'Чекає підтвердження оператора' : 'Дія'));
-      box.append(renderPending(run.pending));
-    }
-    if (run.decision) {
-      box.append(el('h3', '', 'Рішення оператора'));
-      box.append(el('pre', '', pretty(run.decision)));
-    }
-    box.append(el('h3', '', 'Відповідь клієнтові'));
-    box.append(run.reply ? el('div', 'reply', run.reply) : el('div', 'empty', 'Ще немає.'));
-    resultBox.append(box);
-
-    resultBox.append(el('h3', '', 'Журнал кроків'));
-    if (!run.steps || !run.steps.length) resultBox.append(el('div', 'empty', 'Кроків немає.'));
-    for (const s of run.steps || []) resultBox.append(renderStep(s));
-  }
-
-  // ------------------------------------------------------------ агент ПР8
-
-  function renderAgent(data) {
-    resultBox.innerHTML = '';
-    const box = el('div', 'box');
-    const head = el('div', 'head');
-    head.append(el('strong', '', 'Агент із ПР8'));
-    if (data.stopped && data.stopped !== 'answer') head.append(el('span', 'badge stopped', `зупинено: ${data.stopped}`));
-    box.append(head);
-    box.append(el('div', 'reply', data.answer ?? ''));
-    const parts = [];
-    if (data.model) parts.push(`модель: ${data.model}`);
-    if (data.rounds !== undefined) parts.push(`звертань до моделі: ${data.rounds}`);
-    const e = data.elapsed || {};
-    if (e.model !== undefined) parts.push(`час моделі: ${Number(e.model).toFixed(2)} с`);
-    if (e.tools !== undefined) parts.push(`час інструментів: ${(e.tools * 1000).toFixed(0)} мс`);
-    const t = tokens(data.usage);
-    if (t !== null) parts.push(`токенів: ${t}`);
-    box.append(el('div', 'meta-line', parts.join(' · ')));
-    resultBox.append(box);
-
-    resultBox.append(el('h3', '', 'Виклики інструментів'));
-    if (!data.calls || !data.calls.length) resultBox.append(el('div', 'empty', 'Модель не викликала жодного інструмента.'));
-    for (const c of data.calls || []) {
-      const div = el('div', 'call');
-      const h = el('div', 'head');
-      h.append(el('span', 'name', c.name));
-      h.append(badge(c.status));
-      if (c.round !== undefined) h.append(el('span', 'muted', `звертання ${c.round}`));
-      if (typeof c.elapsed === 'number') h.append(el('span', 'time', `${(c.elapsed * 1000).toFixed(0)} мс`));
-      div.append(h);
-      if (c.reason) div.append(el('div', 'detail', c.reason));
-      div.append(el('div', 'label', 'аргументи від моделі'));
-      div.append(el('pre', '', pretty(c.arguments) || '—'));
-      if (c.result !== null && c.result !== undefined) {
-        div.append(el('div', 'label', 'повернуто моделі'));
-        div.append(el('pre', '', pretty(c.result)));
+    async function run(method) {
+      $("requestError").textContent = "";
+      try {
+        const run = await api(`/api/${method}/start`, {
+          method: "POST",
+          body: JSON.stringify({ text: $("requestText").value })
+        });
+        showRun(run);
+        await loadRuns();
+        await loadQueue();
+      } catch (error) {
+        $("requestError").textContent = error.message;
       }
-      resultBox.append(div);
     }
-  }
-
-  // ------------------------------------------------------------ черга й перелік
-
-  async function decide(runId, approve, comment, buttons) {
-    buttons.forEach((b) => { b.disabled = true; });
-    try {
-      const run = await getJSON(`/api/runs/${encodeURIComponent(runId)}/decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approve, comment }),
-      });
-      renderRun(run);
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      buttons.forEach((b) => { b.disabled = false; });
-      loadQueue();
-      loadRuns();
-    }
-  }
-
-  // Оператор має бачити, що саме буде зроблено і чому, — інакше
-  // підтвердження стає формальністю.
-  async function loadQueue() {
-    if (!operatorLoggedIn) {
-      queueBox.className = 'empty';
-      queueBox.textContent = 'Увійдіть як оператор, щоб переглянути чергу.';
-      return;
-    }
-    try {
-      const list = await getJSON(`/api/runs?status=${encodeURIComponent(WAITING_STATUS)}`);
-      queueBox.innerHTML = '';
-      queueBox.className = '';
-      if (!list.length) { queueBox.className = 'empty'; queueBox.textContent = 'Нічого не чекає підтвердження.'; return; }
-      for (const run of list) {
-        const div = el('div', 'box');
-        div.style.marginBottom = '.6rem';
-        const head = el('div', 'head');
-        head.append(el('strong', '', run.run_id));
-        head.append(el('span', 'muted', `${customers[run.customer_id] || ''} (${run.customer_id})`));
-        if (run.route) head.append(el('span', 'muted', `вид: ${run.route}`));
-        div.append(head);
-        div.append(el('div', 'meta-line', `«${run.text}»`));
-        if (run.pending) div.append(renderPending(run.pending));
-        const row = el('div', 'row');
-        const comment = el('input');
-        comment.type = 'text';
-        comment.placeholder = 'коментар оператора (необовʼязково)';
-        const ok = el('button', 'approve', 'Підтвердити');
-        const no = el('button', 'reject', 'Відхилити');
-        const details = el('button', 'secondary', 'журнал');
-        ok.type = no.type = details.type = 'button';
-        ok.onclick = () => decide(run.run_id, true, comment.value, [ok, no]);
-        no.onclick = () => decide(run.run_id, false, comment.value, [ok, no]);
-        details.onclick = () => openRun(run.run_id);
-        row.append(comment, ok, no, details);
-        div.append(row);
-        queueBox.append(div);
+    async function loadRuns() {
+      try {
+        const runs = await api("/api/runs");
+        const list = $("runs");
+        list.replaceChildren();
+        for (const run of runs) {
+          const button = element("button", `${run.created_at} · ${run.mode} · ${run.status}`, "secondary");
+          button.addEventListener("click", () => showRun(run));
+          list.append(button);
+        }
+      } catch (error) {
+        $("runs").replaceChildren(element("p", error.message, "muted"));
       }
-    } catch (err) {
-      queueBox.className = 'empty';
-      queueBox.textContent = `Черга недоступна: ${err.message}`;
     }
-  }
-
-  async function openRun(runId) {
-    try { renderRun(await getJSON(`/api/runs/${encodeURIComponent(runId)}`)); }
-    catch (err) { showError(err.message); }
-    window.scrollTo({ top: resultBox.offsetTop - 16, behavior: 'smooth' });
-  }
-
-  async function loadRuns() {
-    if (!operatorLoggedIn) {
-      runsBox.className = 'empty';
-      runsBox.textContent = 'Увійдіть як оператор, щоб переглянути звернення.';
-      return;
-    }
-    try {
-      const list = await getJSON('/api/runs');
-      runsBox.innerHTML = '';
-      runsBox.className = '';
-      if (!list.length) { runsBox.className = 'empty'; runsBox.textContent = 'Звернень ще немає.'; return; }
-      const table = el('table');
-      const head = el('tr');
-      for (const h of ['номер', 'клієнт', 'статус', 'вид', 'текст', 'оновлено']) head.append(el('th', '', h));
-      table.append(head);
-      for (const run of list) {
-        const tr = el('tr', 'clickable');
-        tr.append(el('td', 'mono', run.run_id));
-        tr.append(el('td', '', run.customer_id));
-        const st = el('td'); st.append(badge(run.status)); tr.append(st);
-        tr.append(el('td', '', run.route || ''));
-        tr.append(el('td', 'text-cell', run.text));
-        tr.append(el('td', 'muted', run.updated_at || ''));
-        tr.onclick = () => openRun(run.run_id);
-        table.append(tr);
+    async function operatorLogin() {
+      try {
+        await api("/api/operator/login", {
+          method: "POST",
+          body: JSON.stringify({ token: $("operatorToken").value })
+        });
+        $("operatorMessage").textContent = "Операторську сесію відкрито.";
+        $("operatorToken").value = "";
+        await loadQueue();
+      } catch (error) {
+        $("operatorMessage").textContent = error.message;
       }
-      runsBox.append(table);
-    } catch (err) {
-      runsBox.className = 'empty';
-      runsBox.textContent = `Перелік недоступний: ${err.message}`;
     }
-  }
-
-  // ------------------------------------------------------------ події
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const text = document.getElementById('text').value.trim();
-    if (!text) return;
-    const mode = form.querySelector('input[name=mode]:checked').value;
-    send.disabled = true;
-    resultBox.innerHTML = '';
-    resultBox.append(el('div', 'box empty', mode === 'agent' ? 'Агент працює…' : 'Workflow обробляє звернення…'));
-    try {
-      const data = await getJSON('/api/requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, mode }),
-      });
-      if (data.mode === 'agent') renderAgent(data); else renderRun(data);
-    } catch (err) {
-      showError(err.message === 'Failed to fetch' ? 'Не вдалося звʼязатися із застосунком.' : err.message);
-    } finally {
-      send.disabled = false;
-      loadQueue();
-      loadRuns();
+    async function decide(runId, approved, comment) {
+      try {
+        const run = await api(`/api/operator/queue/${encodeURIComponent(runId)}/decision`, {
+          method: "POST",
+          body: JSON.stringify({ approved, comment })
+        });
+        showRun(run);
+        await loadQueue();
+        await loadRuns();
+      } catch (error) {
+        $("operatorMessage").textContent = error.message;
+      }
     }
-  });
-
-  customerSelect.addEventListener('change', async () => {
-    try {
-      await getJSON('/api/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customer_id: customerSelect.value }),
-      });
-    } catch (err) {
-      showError(err.message);
+    async function loadQueue() {
+      try {
+        const queue = await api("/api/operator/queue");
+        const target = $("queue");
+        target.replaceChildren();
+        for (const run of queue) {
+          const card = document.createElement("article");
+          card.append(element("strong", `${run.id} · ${run.customer_id}`));
+          card.append(element("p", run.request_text));
+          const action = run.proposed_action || {};
+          card.append(element("p", `${action.operation || "Дія"}: ${JSON.stringify(action.arguments || {})}`));
+          card.append(element("p", action.justification || ""));
+          card.append(element("pre", JSON.stringify(run.facts || {}, null, 2)));
+          const comment = document.createElement("input");
+          comment.maxLength = 500;
+          comment.placeholder = "Коментар оператора (необовʼязково)";
+          card.append(comment);
+          const approve = element("button", "Підтвердити");
+          approve.addEventListener("click", () => decide(run.id, true, comment.value));
+          const reject = element("button", "Відхилити", "danger");
+          reject.addEventListener("click", () => decide(run.id, false, comment.value));
+          card.append(approve, reject);
+          target.append(card);
+        }
+      } catch (error) {
+        $("operatorMessage").textContent = error.message;
+      }
     }
-  });
-
-  document.getElementById('operator-login').addEventListener('click', async () => {
-    try {
-      await getJSON('/api/operator/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: document.getElementById('operator-token').value,
-        }),
-      });
-      document.getElementById('operator-token').value = '';
-      operatorLoggedIn = true;
-      operatorStatus.textContent = 'Оператор увійшов.';
-      loadQueue();
-      loadRuns();
-    } catch (err) {
-      operatorStatus.textContent = err.message;
+    async function operatorReset() {
+      try {
+        await api("/api/reset", { method: "POST" });
+        $("operatorMessage").textContent = "Дані магазину скинуто (стан workflow збережено).";
+      } catch (error) {
+        $("operatorMessage").textContent = error.message;
+      }
     }
-  });
-
-  document.getElementById('reset').addEventListener('click', async () => {
-    try {
-      await getJSON('/api/reset', { method: 'POST' });
-      resultBox.innerHTML = '';
-      resultBox.append(el('div', 'box empty', 'Дані магазину повернуто до початкового стану. Збережені звернення лишилися.'));
-    } catch {
-      showError('Не вдалося скинути дані.');
-    }
-  });
-  document.getElementById('refresh-queue').addEventListener('click', loadQueue);
-  document.getElementById('refresh-runs').addEventListener('click', loadRuns);
-
-  loadCustomers().then(() => { loadQueue(); loadRuns(); });
-</script>
+    $("selectCustomer").addEventListener("click", chooseCustomer);
+    $("runWorkflow").addEventListener("click", () => run("workflow"));
+    $("runAgent").addEventListener("click", () => run("agent"));
+    $("refreshRuns").addEventListener("click", loadRuns);
+    $("operatorLogin").addEventListener("click", operatorLogin);
+    $("operatorRefresh").addEventListener("click", loadQueue);
+    $("operatorReset").addEventListener("click", operatorReset);
+    loadCustomers().catch((error) => { $("requestError").textContent = error.message; });
+  </script>
+</body>
+</html>

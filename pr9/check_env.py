@@ -28,8 +28,8 @@ from pathlib import Path
 MIN_PYTHON = (3, 10)
 PACKAGES = ("openai", "dotenv", "fastapi", "uvicorn", "pydantic")
 OPTIONAL_PACKAGES = ("jsonschema",)
-SETTINGS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
-OPTIONAL_SETTINGS = ("LLM_TIMEOUT", "TOOL_MAX_ROUNDS", "WORKFLOW_MAX_STEPS", "WORKFLOW_TIMEOUT",
+SETTINGS = ("LLM_BASE_URL", "LLM_API_KEY")
+OPTIONAL_SETTINGS = ("LLM_TIMEOUT", "LLM_TIMEOUT_SECONDS", "TOOL_MAX_ROUNDS", "WORKFLOW_MAX_STEPS", "WORKFLOW_TIMEOUT",
                      "WORKFLOW_TOKEN_BUDGET", "RUNS_DIR", "SHOP_TODAY")
 HERE = Path(__file__).parent
 FROM_PR8 = ("tools.py", "llm.py", "assistant.py")
@@ -38,8 +38,8 @@ STUB_MARK = "Заготовка з ПР8"
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
     "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL": "не задано: назву моделі дивіться в Google AI Studio",
+                   "у NVIDIA API Catalog (build.nvidia.com)",
+    "LLM_MODEL_NAME": "не задано: назву моделі дивіться в NVIDIA API Catalog",
 }
 
 # Пробна схема. Звернення навмисно без номера замовлення: подивіться, що
@@ -107,9 +107,9 @@ def check_settings() -> bool:
         report(False, "налаштування .env", "перевірку пропущено: немає пакета python-dotenv")
         return False
 
-    if not Path(".env").exists():
+    if not (HERE / ".env").exists():
         report(False, "файл .env", "немає: скопіюйте .env.example у .env і перенесіть ключ")
-    load_dotenv()
+    load_dotenv(dotenv_path=HERE / ".env")
     ok = True
     for name in SETTINGS:
         value = os.getenv(name)
@@ -120,6 +120,12 @@ def check_settings() -> bool:
             report(True, f"налаштування {name}", f"задано, довжина {len(value)}")
         else:
             report(True, f"налаштування {name}", value)
+    model = os.getenv("LLM_MODEL_NAME") or os.getenv("LLM_MODEL")
+    if model:
+        report(True, "налаштування LLM_MODEL_NAME", model)
+    else:
+        report(False, "налаштування LLM_MODEL_NAME", HINTS["LLM_MODEL_NAME"])
+        ok = False
     for name in OPTIONAL_SETTINGS:
         value = os.getenv(name)
         if value:
@@ -162,10 +168,9 @@ def check_pr8_modules() -> bool:
             ok = False
         else:
             report(True, f"app/{name}", "перенесено з ПР8")
-    llm_text = (HERE / "app" / "llm.py").read_text(encoding="utf-8", errors="replace")
-    if STUB_MARK not in llm_text and "def complete" not in llm_text:
-        note("app/llm.py", "немає функції complete: workflow потрібен виклик моделі без "
-                           "інструментів — допишіть його (заготовка є в архіві)")
+    workflow_model_path = HERE / "app" / "workflow_model.py"
+    if workflow_model_path.is_file():
+        report(True, "app/workflow_model.py", "окремий модуль моделі для workflow")
     return ok
 
 
@@ -196,19 +201,25 @@ def check_call() -> bool:
 
     base_url = os.getenv("LLM_BASE_URL")
     api_key = os.getenv("LLM_API_KEY")
-    model = os.getenv("LLM_MODEL")
+    model = os.getenv("LLM_MODEL_NAME") or os.getenv("LLM_MODEL")
     if not (base_url and api_key and model):
         report(False, "пробний запит", "перевірку пропущено: налаштування неповні")
         return False
 
-    client = OpenAI(base_url=base_url, api_key=api_key, timeout=30)
+    client = OpenAI(base_url=base_url, api_key=api_key, timeout=60)
     messages = [{"role": "user", "content": PROBE_PROMPT}]
+    extra = (
+        {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        if "integrate.api.nvidia.com" in base_url
+        else {}
+    )
     started = time.perf_counter()
     try:
         answer = client.chat.completions.create(
             model=model, messages=messages, temperature=0, max_tokens=200,
             response_format={"type": "json_schema",
                              "json_schema": {"name": "probe", "schema": PROBE_SCHEMA}},
+            **extra,
         )
     except BadRequestError as exc:
         report(False, "пробний запит зі схемою",

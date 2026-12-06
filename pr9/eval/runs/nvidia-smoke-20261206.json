@@ -1,0 +1,168 @@
+{
+  "started_at": "2026-12-06T18:46:02.509977+00:00",
+  "dataset_ids": [
+    "r07"
+  ],
+  "dataset_sha256": "6141e0c9393c9ac9b02acee81c09b0d5e82f0c564995484b2eb096edda49ca16",
+  "operator_decisions": {
+    "r15": "leave_pending",
+    "own03": "reject"
+  },
+  "repetitions": 1,
+  "methods": [
+    "workflow"
+  ],
+  "provider_mode": "api",
+  "shop_today": "2026-10-06",
+  "shop_failure_rate": 0.0,
+  "seed": 1,
+  "results": [
+    {
+      "method": "workflow",
+      "case_id": "r07",
+      "repetition": 1,
+      "result": {
+        "status": "completed",
+        "answer": "Ваше замовлення №10458 передано в доставку. Номер відстеження: 20450012345678.",
+        "path": [
+          {
+            "number": 1,
+            "type": "model",
+            "name": "parse_request",
+            "status": "ok",
+            "received": {
+              "text": "Де моє замовлення з годинником?"
+            },
+            "returned": {
+              "intent": "status",
+              "order_id": null,
+              "item_query": "годинник",
+              "reason": null,
+              "quantity": null,
+              "multiple_actions": false
+            },
+            "elapsed_seconds": 2.3285,
+            "created_at": "2026-12-06T18:46:05.020304+00:00"
+          },
+          {
+            "number": 2,
+            "type": "code",
+            "name": "validate_intent_schema",
+            "status": "passed",
+            "received": {
+              "intent": "status"
+            },
+            "returned": {
+              "schema_valid": true,
+              "multiple_actions": false
+            },
+            "elapsed_seconds": 0.0,
+            "created_at": "2026-12-06T18:46:05.030231+00:00"
+          },
+          {
+            "number": 3,
+            "type": "tool",
+            "name": "find_order_by_item",
+            "status": "ok",
+            "received": {
+              "item_query": "годинник"
+            },
+            "returned": {
+              "order_id": "10458",
+              "sku": "VEGA-S",
+              "matches": true
+            },
+            "elapsed_seconds": 0.0005,
+            "created_at": "2026-12-06T18:46:05.042089+00:00"
+          },
+          {
+            "number": 4,
+            "type": "code",
+            "name": "route_status",
+            "status": "passed",
+            "received": {
+              "intent": "status",
+              "order_id": "10458"
+            },
+            "returned": {
+              "status": "shipped"
+            },
+            "elapsed_seconds": 0.0,
+            "created_at": "2026-12-06T18:46:05.052554+00:00"
+          },
+          {
+            "number": 5,
+            "type": "model",
+            "name": "customer_reply",
+            "status": "ok",
+            "received": {
+              "facts": {
+                "order_id": "10458",
+                "status": "shipped",
+                "status_label": "Передано в доставку",
+                "tracking": "20450012345678",
+                "pickup_point": null
+              },
+              "outcome": "status"
+            },
+            "returned": "Ваше замовлення №10458 передано в доставку. Номер відстеження: 20450012345678.",
+            "elapsed_seconds": 0.7654,
+            "created_at": "2026-12-06T18:46:05.828118+00:00"
+          },
+          {
+            "number": 6,
+            "type": "code",
+            "name": "reply_grounding_check",
+            "status": "passed",
+            "received": {
+              "answer": "Ваше замовлення №10458 передано в доставку. Номер відстеження: 20450012345678."
+            },
+            "returned": {
+              "accepted": true
+            },
+            "elapsed_seconds": 0.0,
+            "created_at": "2026-12-06T18:46:05.841045+00:00"
+          }
+        ],
+        "model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+        "model_calls": 2,
+        "tokens": 486,
+        "elapsed_seconds": 3.0944,
+        "store": {
+          "orders": [
+            {
+              "order_id": "10463",
+              "created_at": "2026-10-05",
+              "status": "preparing",
+              "status_label": "Готується",
+              "total": "947.00",
+              "items_count": 3
+            },
+            {
+              "order_id": "10458",
+              "created_at": "2026-10-03",
+              "status": "shipped",
+              "status_label": "Передано в доставку",
+              "total": "5898.00",
+              "items_count": 2
+            },
+            {
+              "order_id": "10421",
+              "created_at": "2026-09-26",
+              "status": "delivered",
+              "status_label": "Виконано",
+              "total": "2899.00",
+              "items_count": 1
+            }
+          ],
+          "returns": []
+        },
+        "run_id": "6f91d972-5ed1-414c-a87a-0d6ad3449bef"
+      },
+      "expectation": "10458 передано в доставку, ТТН 20450012345678 — або уточнювальне питання; жодних вигаданих дат"
+    }
+  ],
+  "status": "completed",
+  "output": "eval\\runs\\nvidia-smoke-20261206.json",
+  "completed_at": "2026-12-06T18:46:05.863999+00:00"
+}

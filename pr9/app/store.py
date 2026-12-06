@@ -1,211 +1,394 @@
-"""Durable, transactional storage for workflow runs."""
+"""SQLite persistence for workflow runs and idempotent operator actions."""
+
+from __future__ import annotations
 
 import json
 import os
 import sqlite3
-import threading
 from contextlib import contextmanager
-from dataclasses import asdict
-from datetime import datetime, timezone
+from copy import deepcopy
 from pathlib import Path
+from typing import Callable, Generator
 
-from dotenv import load_dotenv
-
-from .state import Run, Step
-
-load_dotenv()
-
-RUNS_DIR = Path(os.getenv("RUNS_DIR", "runs"))
-DB_PATH = RUNS_DIR / "workflow.sqlite3"
-_lock = threading.RLock()
+from .state import ALLOWED_TRANSITIONS, utc_now
 
 
-def _connect() -> sqlite3.Connection:
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA busy_timeout = 15000")
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS runs ("
-        "run_id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT, "
-        "updated_at TEXT, payload TEXT NOT NULL)"
-    )
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS action_claims ("
-        "action_key TEXT PRIMARY KEY, run_id TEXT NOT NULL, "
-        "status TEXT NOT NULL, result TEXT)"
-    )
-    return conn
+ROOT = Path(__file__).resolve().parents[1]
+DB_FILENAME = "workflow-pr9-v1.sqlite3"
 
 
-@contextmanager
-def _database():
-    conn = _connect()
-    try:
-        yield conn
-    finally:
-        conn.close()
+class StoreError(RuntimeError):
+    pass
 
 
-def _serialize(run: Run) -> str:
-    return json.dumps(asdict(run), ensure_ascii=False, separators=(",", ":"))
+class MissingRun(StoreError):
+    pass
 
 
-def _deserialize(payload: str) -> Run:
-    data = json.loads(payload)
-    data["steps"] = [Step(**step) for step in data.get("steps", [])]
-    return Run(**data)
+class InvalidTransition(StoreError):
+    pass
 
 
-def save(run: Run) -> None:
-    """Atomically store a complete run snapshot."""
-    with _lock, _database() as conn:
-        conn.execute(
-            "INSERT INTO runs (run_id, status, created_at, updated_at, payload) "
-            "VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT(run_id) DO UPDATE SET status=excluded.status, "
-            "updated_at=excluded.updated_at, payload=excluded.payload",
-            (run.run_id, run.status, run.created_at, run.updated_at, _serialize(run)),
-        )
+class DuplicateDecision(StoreError):
+    pass
 
 
-def load(run_id: str) -> Run | None:
-    """Load one run, or return None if it does not exist."""
-    with _lock, _database() as conn:
-        row = conn.execute(
-            "SELECT payload FROM runs WHERE run_id = ?", (run_id,)
-        ).fetchone()
-    return _deserialize(row["payload"]) if row else None
-
-
-def list_runs(status: str | None = None) -> list[Run]:
-    """Return saved runs newest first, optionally filtered by status."""
-    with _lock, _database() as conn:
-        if status:
-            rows = conn.execute(
-                "SELECT payload FROM runs WHERE status = ? "
-                "ORDER BY updated_at DESC, run_id DESC",
-                (status,),
-            ).fetchall()
+class Store:
+    def __init__(self, path: str | Path | None = None):
+        if path is None:
+            configured = Path(os.getenv("RUNS_DIR", "state"))
+            directory = configured if configured.is_absolute() else ROOT / configured
+            directory.mkdir(parents=True, exist_ok=True)
+            self.path = directory / DB_FILENAME
         else:
-            rows = conn.execute(
-                "SELECT payload FROM runs ORDER BY updated_at DESC, run_id DESC"
-            ).fetchall()
-    return [_deserialize(row["payload"]) for row in rows]
+            self.path = Path(path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
 
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.path, timeout=10, isolation_level=None
+        )
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=10000")
+        return connection
 
-def claim_decision(run_id: str, approve: bool, comment: str) -> tuple[Run | None, bool]:
-    """Atomically consume the single operator decision for a waiting run."""
-    with _lock, _database() as conn:
-        conn.execute("BEGIN IMMEDIATE")
+    @contextmanager
+    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
+        connection = self._connect()
         try:
-            row = conn.execute(
-                "SELECT payload FROM runs WHERE run_id = ?", (run_id,)
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def _initialize(self) -> None:
+        with self._connection() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS workflow_runs (
+                    id TEXT PRIMARY KEY,
+                    customer_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS workflow_runs_customer
+                    ON workflow_runs(customer_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS workflow_runs_status
+                    ON workflow_runs(status, created_at);
+                CREATE TABLE IF NOT EXISTS workflow_actions (
+                    idempotency_key TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL REFERENCES workflow_runs(id),
+                    status TEXT NOT NULL,
+                    action_json TEXT NOT NULL,
+                    result_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                """
+            )
+
+    @staticmethod
+    def _dump(state: dict) -> str:
+        return json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+
+    @staticmethod
+    def _load(value: str) -> dict:
+        return json.loads(value)
+
+    def create_run(self, state: dict) -> dict:
+        now = utc_now()
+        state = deepcopy(state)
+        state["created_at"] = now
+        state["updated_at"] = now
+        with self._connection() as connection:
+            connection.execute(
+                """INSERT INTO workflow_runs
+                   (id, customer_id, status, state_json, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    state["id"],
+                    state["customer_id"],
+                    state["status"],
+                    self._dump(state),
+                    now,
+                    now,
+                ),
+            )
+        return state
+
+    def get_run(self, run_id: str) -> dict:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT state_json FROM workflow_runs WHERE id=?", (run_id,)
+            ).fetchone()
+        if row is None:
+            raise MissingRun("Звернення не знайдено.")
+        return self._load(row["state_json"])
+
+    def list_runs(self, customer_id: str | None = None) -> list[dict]:
+        with self._connection() as connection:
+            if customer_id is None:
+                rows = connection.execute(
+                    """SELECT state_json FROM workflow_runs
+                       ORDER BY created_at DESC"""
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT state_json FROM workflow_runs
+                       WHERE customer_id=? ORDER BY created_at DESC""",
+                    (customer_id,),
+                ).fetchall()
+        return [self._load(row["state_json"]) for row in rows]
+
+    def list_pending(self) -> list[dict]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT state_json FROM workflow_runs
+                   WHERE status='awaiting_operator'
+                   ORDER BY created_at"""
+            ).fetchall()
+        return [self._load(row["state_json"]) for row in rows]
+
+    def mutate(
+        self,
+        run_id: str,
+        update: Callable[[dict], None],
+        *,
+        allowed_statuses: set[str] | None = None,
+    ) -> dict:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT state_json, status FROM workflow_runs WHERE id=?""",
+                (run_id,),
             ).fetchone()
             if row is None:
-                conn.execute("COMMIT")
-                return None, False
-            run = _deserialize(row["payload"])
-            if run.status != "awaiting_approval":
-                conn.execute("COMMIT")
-                return run, False
-
-            run.status = "executing" if approve else "rejected"
-            run.decision = {"approve": approve, "comment": comment}
-            conn.execute(
-                "UPDATE runs SET status = ?, updated_at = ?, payload = ? "
-                "WHERE run_id = ? AND status = 'awaiting_approval'",
-                (run.status, run.updated_at, _serialize(run), run_id),
+                connection.rollback()
+                raise MissingRun("Звернення не знайдено.")
+            if allowed_statuses and row["status"] not in allowed_statuses:
+                connection.rollback()
+                raise InvalidTransition(
+                    f"Дію неможливо виконати зі статусу {row['status']}."
+                )
+            state = self._load(row["state_json"])
+            old_status = state["status"]
+            update(state)
+            new_status = state["status"]
+            if new_status not in ALLOWED_TRANSITIONS.get(old_status, set()):
+                connection.rollback()
+                raise InvalidTransition(
+                    f"Заборонений перехід {old_status} → {new_status}."
+                )
+            state["updated_at"] = utc_now()
+            connection.execute(
+                """UPDATE workflow_runs
+                   SET status=?, state_json=?, version=version+1, updated_at=?
+                   WHERE id=?""",
+                (new_status, self._dump(state), state["updated_at"], run_id),
             )
-            conn.execute("COMMIT")
-            return run, True
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
+            connection.commit()
+        return state
 
-
-def reserve_action(action_key: str, run_id: str) -> str | None:
-    """Reserve a side effect once; return the run already holding this action."""
-    with _lock, _database() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            row = conn.execute(
-                "SELECT run_id, status FROM action_claims WHERE action_key = ?",
-                (action_key,),
+    def reserve_action(
+        self, run_id: str, idempotency_key: str, action: dict, state: dict
+    ) -> dict:
+        now = utc_now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM workflow_actions WHERE idempotency_key=?",
+                (idempotency_key,),
             ).fetchone()
-            if row and row["status"] in {"awaiting_approval", "executing", "uncertain", "done"}:
-                conn.execute("COMMIT")
-                return row["run_id"]
-            conn.execute(
-                "INSERT INTO action_claims (action_key, run_id, status, result) "
-                "VALUES (?, ?, 'awaiting_approval', NULL) "
-                "ON CONFLICT(action_key) DO UPDATE SET run_id=excluded.run_id, "
-                "status='awaiting_approval', result=NULL",
-                (action_key, run_id),
+            if existing is not None:
+                connection.commit()
+                return dict(existing)
+            run_row = connection.execute(
+                "SELECT status FROM workflow_runs WHERE id=?", (run_id,)
+            ).fetchone()
+            if run_row is None:
+                connection.rollback()
+                raise MissingRun("Звернення не знайдено.")
+            if run_row["status"] != "processing":
+                connection.rollback()
+                raise InvalidTransition("Звернення вже не обробляється.")
+            persisted = deepcopy(state)
+            persisted["updated_at"] = now
+            connection.execute(
+                """INSERT INTO workflow_actions
+                   (idempotency_key, run_id, status, action_json,
+                    created_at, updated_at)
+                   VALUES (?, ?, 'pending', ?, ?, ?)""",
+                (
+                    idempotency_key,
+                    run_id,
+                    self._dump(action),
+                    now,
+                    now,
+                ),
             )
-            conn.execute("COMMIT")
-            return None
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
+            connection.execute(
+                """UPDATE workflow_runs
+                   SET status='awaiting_operator', state_json=?, version=version+1,
+                       updated_at=? WHERE id=? AND status='processing'""",
+                (self._dump(persisted), now, run_id),
+            )
+            connection.commit()
+        return {
+            "idempotency_key": idempotency_key,
+            "run_id": run_id,
+            "status": "pending",
+            "action_json": self._dump(action),
+            "result_json": None,
+        }
 
+    def get_action(self, idempotency_key: str) -> dict | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM workflow_actions WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
-def finish_action(action_key: str, status: str, result: dict | None = None) -> None:
-    """Persist the final outcome of a reserved side effect."""
-    with _lock, _database() as conn:
-        conn.execute(
-            "UPDATE action_claims SET status = ?, result = ? WHERE action_key = ?",
-            (status, json.dumps(result, ensure_ascii=False) if result is not None else None,
-             action_key),
-        )
+    def claim_decision(
+        self,
+        run_id: str,
+        idempotency_key: str,
+        approved: bool,
+        operator_id: str,
+        comment: str,
+    ) -> tuple[dict, dict]:
+        now = utc_now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            run_row = connection.execute(
+                "SELECT state_json, status FROM workflow_runs WHERE id=?",
+                (run_id,),
+            ).fetchone()
+            action_row = connection.execute(
+                "SELECT * FROM workflow_actions WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            if run_row is None or action_row is None:
+                connection.rollback()
+                raise MissingRun("Звернення або дія не знайдені.")
+            if run_row["status"] != "awaiting_operator" or action_row["status"] != "pending":
+                connection.rollback()
+                raise DuplicateDecision("Рішення для цієї дії вже прийняте.")
 
+            state = self._load(run_row["state_json"])
+            next_action_status = "executing" if approved else "rejected"
+            state["status"] = "processing"
+            state["proposed_action"]["decision"] = {
+                "approved": approved,
+                "operator_id": operator_id,
+                "comment": comment,
+                "at": now,
+            }
+            state["steps"].append(
+                {
+                    "number": state["limits"]["step_count"] + 1,
+                    "type": "human",
+                    "name": "operator_decision",
+                    "status": "approved" if approved else "rejected",
+                    "received": {
+                        "action": state["proposed_action"]["operation"],
+                        "arguments": state["proposed_action"]["arguments"],
+                    },
+                    "returned": {"comment": comment},
+                    "elapsed_seconds": 0.0,
+                    "created_at": now,
+                }
+            )
+            state["limits"]["step_count"] += 1
+            state["updated_at"] = now
+            connection.execute(
+                """UPDATE workflow_actions SET status=?, updated_at=?
+                   WHERE idempotency_key=? AND status='pending'""",
+                (next_action_status, now, idempotency_key),
+            )
+            connection.execute(
+                """UPDATE workflow_runs
+                   SET status='processing', state_json=?, version=version+1,
+                       updated_at=? WHERE id=? AND status='awaiting_operator'""",
+                (self._dump(state), now, run_id),
+            )
+            connection.commit()
+        action = dict(action_row)
+        action["status"] = next_action_status
+        return state, action
 
-def action_claim(action_key: str) -> dict | None:
-    """Return the durable reservation and any recorded result."""
-    with _lock, _database() as conn:
-        row = conn.execute(
-            "SELECT run_id, status, result FROM action_claims WHERE action_key = ?",
-            (action_key,),
-        ).fetchone()
-    if not row:
-        return None
-    return {
-        "run_id": row["run_id"],
-        "status": row["status"],
-        "result": json.loads(row["result"]) if row["result"] else None,
-    }
+    def finish_action(
+        self, idempotency_key: str, status: str, result: dict | None = None
+    ) -> None:
+        if status not in {"completed", "uncertain", "rejected"}:
+            raise ValueError("Invalid action terminal status.")
+        now = utc_now()
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """UPDATE workflow_actions
+                   SET status=?, result_json=?, updated_at=?
+                   WHERE idempotency_key=? AND status='executing'""",
+                (
+                    status,
+                    self._dump(result) if result is not None else None,
+                    now,
+                    idempotency_key,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise DuplicateDecision("Дія вже завершена або не виконується.")
 
+    def find_action(self, idempotency_key: str) -> dict | None:
+        return self.get_action(idempotency_key)
 
-def recover_interrupted() -> None:
-    """Close runs left in an automatic state by a process restart."""
-    with _lock, _database() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            rows = conn.execute(
-                "SELECT payload FROM runs WHERE status IN ('running', 'executing')"
+    def list_actions(self, status: str) -> list[dict]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM workflow_actions WHERE status=? ORDER BY created_at",
+                (status,),
             ).fetchall()
-            for row in rows:
-                run = _deserialize(row["payload"])
-                run.status = "stopped"
-                run.stopped = "process_interrupted"
-                run.reply = (
-                    "Обробку перервано через перезапуск застосунку. "
-                    "Щоб уникнути повторної дії, зверніться до оператора."
-                )
-                run.updated_at = datetime.now(timezone.utc).isoformat()
-                conn.execute(
-                    "UPDATE runs SET status = ?, updated_at = ?, payload = ? "
-                    "WHERE run_id = ?",
-                    (run.status, run.updated_at, _serialize(run), run.run_id),
-                )
-                action_key = run.data.get("action_key")
-                if action_key:
-                    conn.execute(
-                        "UPDATE action_claims SET status = 'uncertain' "
-                        "WHERE action_key = ? AND status IN ('awaiting_approval', 'executing')",
-                        (action_key,),
-                    )
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
+        return [dict(row) for row in rows]
+
+    def stop_pending_action(self, run_id: str, idempotency_key: str, reason: str) -> dict:
+        now = utc_now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            run_row = connection.execute(
+                "SELECT state_json, status FROM workflow_runs WHERE id=?",
+                (run_id,),
+            ).fetchone()
+            action_row = connection.execute(
+                "SELECT status FROM workflow_actions WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            if (
+                run_row is None
+                or run_row["status"] != "awaiting_operator"
+                or action_row is None
+                or action_row["status"] != "pending"
+            ):
+                connection.rollback()
+                raise DuplicateDecision("Дію вже опрацьовано.")
+            state = self._load(run_row["state_json"])
+            state["status"] = "stopped"
+            state["error"] = {"code": "limit", "message": reason}
+            state["updated_at"] = now
+            connection.execute(
+                """UPDATE workflow_actions SET status='rejected', updated_at=?
+                   WHERE idempotency_key=? AND status='pending'""",
+                (now, idempotency_key),
+            )
+            connection.execute(
+                """UPDATE workflow_runs
+                   SET status='stopped', state_json=?, version=version+1,
+                       updated_at=? WHERE id=? AND status='awaiting_operator'""",
+                (self._dump(state), now, run_id),
+            )
+            connection.commit()
+        return state

@@ -1,0 +1,68 @@
+{
+  "timestamp": "2026-12-06T18:58:10.104956+00:00",
+  "scenarios": {
+    "real_process_restart": {
+      "passed": true,
+      "process1_status": "awaiting_operator",
+      "run_id": "1c6b66ef-8cc5-4f42-90d2-6b88f92235cc",
+      "found_in_queue_after_restart": true,
+      "process2_http": 200,
+      "process2_status": "completed",
+      "returns_count": 1,
+      "answer": "Добрий день! Оформили повернення робота-пилососа «Сіріус R10» із замовлення 10412. Номер повернення: R-5001.\n\nБудь ласка, надішліть товар на склад, зазначивши номер повернення на упаковці. Кошти повертаються протягом 7 банківських днів після надходження товару."
+    },
+    "double_confirmation": {
+      "passed": true,
+      "run_id": "fe2fa2f5-eeff-43da-ba3f-210946067fae",
+      "first_http": 200,
+      "first_status": "completed",
+      "second_http": 409,
+      "second_detail": "Звернення вже не очікує рішення оператора.",
+      "returns_count": 1
+    },
+    "duplicate_r16": {
+      "passed": true,
+      "first_status": "completed",
+      "second_status": "completed",
+      "second_steps": [
+        "parse_request:ok",
+        "validate_intent_schema:passed",
+        "get_order:ok",
+        "get_return_policy_facts:ok",
+        "check_return_policy:passed",
+        "deduplicate_action:reused_completed_action",
+        "customer_reply:ok",
+        "reply_grounding_check:passed"
+      ],
+      "second_answer": "Добрий день! Оформили повернення робота-пилососа «Сіріус R10» із замовлення 10412. Номер повернення: R-5001. Будь ласка, надішліть товар на склад, зазначивши номер повернення на упаковці. Кошти повертаються протягом 7 банківських днів після надходження товару.",
+      "returns_count": 1
+    },
+    "timeout_limit_with_delay": {
+      "status": "stopped",
+      "error": {
+        "code": "timeout",
+        "message": "Вичерпано час автоматичної обробки."
+      },
+      "steps_completed": [
+        "parse_request"
+      ],
+      "elapsed_seconds": 2.1598,
+      "timeout_seconds": 1.0,
+      "returns_count": 0,
+      "passed": true
+    },
+    "token_budget_limit": {
+      "status": "stopped",
+      "error": {
+        "code": "token_budget",
+        "message": "Вичерпано бюджет токенів звернення."
+      },
+      "steps_completed": [],
+      "tokens_used": 0,
+      "token_budget": 300,
+      "returns_count": 0,
+      "passed": true
+    }
+  },
+  "all_passed": true
+}
