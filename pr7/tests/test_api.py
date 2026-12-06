@@ -4,7 +4,14 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app import main
-from app.llm import LLMRateLimitError, LLMResponseError, LLMTimeoutError
+from app.llm import (
+    LLMConfigurationError,
+    LLMRateLimitError,
+    LLMResponseError,
+    LLMServiceError,
+    LLMTimeoutError,
+    LLMUnavailableError,
+)
 from app.main import app
 
 
@@ -34,6 +41,15 @@ class UploadApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_corrupted_image_returns_400_without_500(self):
+        corrupted_png = self.png_file()[:24]
+        response = self.client.post(
+            "/api/process",
+            files={"file": ("broken.png", corrupted_png, "image/png")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.json())
+
     @staticmethod
     def png_file():
         import io
@@ -47,7 +63,10 @@ class UploadApiTests(unittest.TestCase):
         test_cases = (
             (LLMTimeoutError("timeout"), 504),
             (LLMRateLimitError("quota"), 503),
+            (LLMUnavailableError("unavailable"), 503),
+            (LLMConfigurationError("missing key"), 503),
             (LLMResponseError("invalid response"), 502),
+            (LLMServiceError("provider error"), 502),
         )
         for error, expected_status in test_cases:
             with self.subTest(expected_status=expected_status):

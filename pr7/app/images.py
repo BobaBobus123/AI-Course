@@ -2,6 +2,7 @@ import base64
 import io
 import os
 import warnings
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +84,7 @@ def prepare_image(image_bytes: bytes) -> tuple[str, dict[str, Any]]:
         raise ImageTooLargeError(
             "Зображення перевищує безпечний ліміт пікселів."
         ) from exc
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, zlib.error) as exc:
         raise ImageInputError(
             "Файл не є коректним зображенням або пошкоджений."
         ) from exc

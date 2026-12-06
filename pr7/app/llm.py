@@ -28,18 +28,18 @@ load_dotenv(dotenv_path=ENV_PATH)
 API_KEY = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
 BASE_URL = os.getenv(
     "LLM_BASE_URL",
-    "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "https://integrate.api.nvidia.com/v1",
 )
 MODEL_NAME = os.getenv("LLM_MODEL_NAME") or os.getenv(
-    "LLM_MODEL", "gemini-2.5-flash"
+    "LLM_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b"
 )
 TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", os.getenv("LLM_TIMEOUT", "60")))
 MAX_OUTPUT_TOKENS = int(
-    os.getenv("LLM_MAX_OUTPUT_TOKENS", os.getenv("LLM_MAX_TOKENS", "2500"))
+    os.getenv("LLM_MAX_OUTPUT_TOKENS", os.getenv("LLM_MAX_TOKENS", "6000"))
 )
 TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0"))
 MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))
-MOCK_LLM = os.getenv("MOCK_LLM", "true").strip().casefold() in {
+MOCK_LLM = os.getenv("MOCK_LLM", "false").strip().casefold() in {
     "1",
     "true",
     "yes",
@@ -142,13 +142,14 @@ def _mock_fixtures() -> dict[str, tuple[InvoiceSchema, str]]:
         try:
             for entry in json.loads(own_manifest.read_text(encoding="utf-8")):
                 relative_path = f"own/{entry['file']}"
-                expected_source = entry["expected_source"]
-                if (
-                    relative_path not in expected
-                    and expected_source in expected
-                    and (samples_dir / relative_path).is_file()
-                ):
-                    fixture_paths.append((relative_path, expected[expected_source]))
+                if relative_path in expected or not (samples_dir / relative_path).is_file():
+                    continue
+                if "fields" in entry:
+                    fixture_paths.append((relative_path, {"fields": entry["fields"]}))
+                else:
+                    expected_source = entry["expected_source"]
+                    if expected_source in expected:
+                        fixture_paths.append((relative_path, expected[expected_source]))
         except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise LLMServiceError(
                 "Некоректний manifest власних mock-зразків."

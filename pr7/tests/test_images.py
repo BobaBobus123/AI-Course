@@ -46,6 +46,17 @@ class PrepareImageTests(unittest.TestCase):
         with self.assertRaises(images.ImageInputError):
             images.prepare_image(b"not an image")
 
+    def test_corrupted_png_and_jpeg_are_rejected(self):
+        truncated_png = self.png_bytes("RGB")[:32]
+        with self.assertRaises(images.ImageInputError):
+            images.prepare_image(truncated_png)
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (40, 40), "blue").save(buffer, format="JPEG")
+        truncated_jpeg = buffer.getvalue()[:40]
+        with self.assertRaises(images.ImageInputError):
+            images.prepare_image(truncated_jpeg)
+
     def test_exif_orientation_is_applied(self):
         buffer = io.BytesIO()
         image = Image.new("RGB", (20, 10), "white")

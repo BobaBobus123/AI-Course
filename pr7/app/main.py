@@ -36,12 +36,10 @@ async def process_document(file: UploadFile = File(...)) -> dict[str, Any]:
     if not content:
         raise HTTPException(status_code=400, detail="Завантажений файл порожній.")
     if len(content) > MAX_UPLOAD_BYTES:
+        max_mb = MAX_UPLOAD_BYTES / (1024 * 1024)
         raise HTTPException(
             status_code=413,
-            detail=(
-                f"Файл перевищує дозволений розмір "
-                f"{MAX_UPLOAD_BYTES // (1024 * 1024)} МБ."
-            ),
+            detail=f"Файл перевищує дозволений розмір {max_mb:g} МБ.",
         )
 
     try:

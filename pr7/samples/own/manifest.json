@@ -3,5 +3,51 @@
     "file": "rahunok-04-rotate-noise.jpg",
     "expected_source": "clean/rahunok-04.png",
     "note": "Синтетичний власний варіант: поворот на 7 градусів і шум."
+  },
+  {
+    "file": "rahunok-own-118-photo.jpg",
+    "variant": "own",
+    "note": "Реальне фото з телефона роздрукованого вигаданого рахунку (тінь, дерев'яний фон, без персональних чи реальних банківських даних). Поля звірено вручну.",
+    "fields": {
+      "document_type": "рахунок на оплату",
+      "number": "118",
+      "date": "2026-11-12",
+      "valid_until": null,
+      "supplier": {
+        "name": "ФОП Кравченко О.В.",
+        "code": "2984503920",
+        "iban": "UA343052990000026001234567890"
+      },
+      "buyer": {
+        "name": "ТОВ \"МЕГА ТРЕЙД\"",
+        "code": "38475920"
+      },
+      "items": [
+        {
+          "name": "Оренда офісного приміщення (листопад 2026)",
+          "unit": "міс.",
+          "quantity": 1,
+          "price": "15000.00",
+          "amount": "15000.00"
+        },
+        {
+          "name": "Комунальні та експлуатаційні послуги",
+          "unit": "посл.",
+          "quantity": 1,
+          "price": "3200.00",
+          "amount": "3200.00"
+        }
+      ],
+      "total_without_vat": "18200.00",
+      "vat": "3640.00",
+      "total": "21840.00"
+    },
+    "expected_checks": [
+      "buyer",
+      "iban_checksum",
+      "supplier_registry",
+      "tax_code_checksum"
+    ],
+    "expected_decision": "review"
   }
 ]

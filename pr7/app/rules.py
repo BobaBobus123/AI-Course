@@ -11,6 +11,21 @@ from app.schema import InvoiceSchema
 
 REFERENCE_DIR = Path(__file__).resolve().parent.parent / "reference"
 CENT = Decimal("0.01")
+UKRAINIAN_MONTHS = {
+    "січня": 1,
+    "лютого": 2,
+    "березня": 3,
+    "квітня": 4,
+    "травня": 5,
+    "червня": 6,
+    "липня": 7,
+    "серпня": 8,
+    "вересня": 9,
+    "жовтня": 10,
+    "листопада": 11,
+    "грудня": 12,
+}
+CONFUSABLE_LATIN = frozenset("abcehikmoptx")
 
 
 class ReferenceDataError(RuntimeError):
@@ -123,13 +138,15 @@ def is_valid_edrpou(value: Any) -> bool:
         return False
 
     digits = [int(digit) for digit in code]
-    weights = list(range(1, 8)) if digits[0] <= 2 else [7, 1, 2, 3, 4, 5, 6]
+    code_num = int(code)
+    use_middle_weights = 30_000_000 < code_num < 60_000_000
+    weights = [7, 1, 2, 3, 4, 5, 6] if use_middle_weights else [1, 2, 3, 4, 5, 6, 7]
     checksum = sum(digit * weight for digit, weight in zip(digits[:7], weights)) % 11
     if checksum == 10:
         shifted_weights = (
-            [3, 4, 5, 6, 7, 8, 9]
-            if digits[0] <= 2
-            else [9, 3, 4, 5, 6, 7, 8]
+            [9, 3, 4, 5, 6, 7, 8]
+            if use_middle_weights
+            else [3, 4, 5, 6, 7, 8, 9]
         )
         checksum = (
             sum(
@@ -137,8 +154,8 @@ def is_valid_edrpou(value: Any) -> bool:
                 for digit, weight in zip(digits[:7], shifted_weights)
             )
             % 11
-        )
-    return checksum < 10 and checksum == digits[7]
+        ) % 10
+    return checksum == digits[7]
 
 
 def is_valid_rnokpp(value: Any) -> bool:
@@ -181,14 +198,40 @@ def _money(value: Decimal) -> Decimal:
         return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def _parse_date(value: Any) -> date | None:
-    text = _text(value)
+def parse_invoice_date(value: Any) -> date | None:
+    text = unicodedata.normalize("NFKC", _text(value)).casefold()
     for date_format in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
         try:
             return datetime.strptime(text, date_format).date()
         except ValueError:
             pass
+
+    match = re.fullmatch(
+        r"(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})(?:\s*(?:р\.?|року))?",
+        text,
+    )
+    if match:
+        day, month_name, year = match.groups()
+        month = UKRAINIAN_MONTHS.get(month_name)
+        if month is not None:
+            try:
+                return date(int(year), month, int(day))
+            except ValueError:
+                return None
     return None
+
+
+def _has_ambiguous_latin_invoice_number(value: Any) -> bool:
+    letters = [character.casefold() for character in _text(value) if character.isalpha()]
+    latin_letters = [character for character in letters if "a" <= character <= "z"]
+    cyrillic_letters = [
+        character for character in letters if "а" <= character <= "я" or character in "іїєґ"
+    ]
+    if not latin_letters:
+        return False
+    if cyrillic_letters:
+        return True
+    return all(character in CONFUSABLE_LATIN for character in latin_letters)
 
 
 def validate_invoice(invoice: InvoiceSchema) -> list[dict[str, str]]:
@@ -213,14 +256,22 @@ def validate_invoice(invoice: InvoiceSchema) -> list[dict[str, str]]:
                 f"Не заповнено обов'язкове поле «{label}».",
             )
 
-    if invoice.date and not _parse_date(invoice.date):
+    if _has_ambiguous_latin_invoice_number(invoice.number):
+        _add_issue(
+            issues,
+            "number",
+            "ambiguous_script",
+            "Номер містить латинські літери, схожі на кириличні; звірте його з оригіналом.",
+        )
+
+    if invoice.date and not parse_invoice_date(invoice.date):
         _add_issue(issues, "date", "date_format", "Некоректна дата рахунку.")
-    if invoice.due_date and not _parse_date(invoice.due_date):
+    if invoice.due_date and not parse_invoice_date(invoice.due_date):
         _add_issue(
             issues, "due_date", "date_format", "Некоректна дата строку оплати."
         )
-    invoice_date = _parse_date(invoice.date)
-    due_date = _parse_date(invoice.due_date)
+    invoice_date = parse_invoice_date(invoice.date)
+    due_date = parse_invoice_date(invoice.due_date)
     if invoice_date and due_date and due_date < invoice_date:
         _add_issue(
             issues,

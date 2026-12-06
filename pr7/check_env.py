@@ -41,9 +41,8 @@ REFERENCE = HERE / "reference"
 
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
-    "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL_NAME": "не задано: назву моделі дивіться в Google AI Studio",
+    "LLM_API_KEY": "не задано: додайте NVIDIA API key у pr7/.env",
+    "LLM_MODEL_NAME": "не задано: вкажіть vision-модель NVIDIA у pr7/.env",
 }
 
 # Пробне зображення: одне число, намальоване вбудованим шрифтом Pillow.
@@ -99,11 +98,11 @@ def check_settings() -> bool:
         report(False, "налаштування .env", "перевірку пропущено: немає пакета python-dotenv")
         return False
 
-    if not Path(".env").exists():
+    if not (HERE / ".env").exists():
         report(False, "файл .env", "немає: скопіюйте .env.example у .env")
     load_dotenv(dotenv_path=HERE / ".env")
     ok = True
-    mock_enabled = os.getenv("MOCK_LLM", "true").strip().casefold() in {
+    mock_enabled = os.getenv("MOCK_LLM", "false").strip().casefold() in {
         "1",
         "true",
         "yes",
@@ -143,8 +142,13 @@ def check_settings() -> bool:
 
 def check_samples() -> bool:
     ok = True
+    image_suffixes = {".png", ".jpg", ".jpeg", ".webp"}
     for sub in ("clean", "degraded"):
-        files = list((SAMPLES / sub).glob("*.*"))
+        files = [
+            path
+            for path in (SAMPLES / sub).iterdir()
+            if path.is_file() and path.suffix.lower() in image_suffixes
+        ]
         good = len(files) >= 5
         report(good, f"зразки samples/{sub}/: {len(files)} файлів",
                "" if good else "замало — перевірте, чи повністю розпаковано архів")
@@ -181,7 +185,7 @@ def check_call() -> bool:
     from dotenv import load_dotenv
 
     load_dotenv(dotenv_path=HERE / ".env")
-    mock_enabled = os.getenv("MOCK_LLM", "true").strip().casefold() in {
+    mock_enabled = os.getenv("MOCK_LLM", "false").strip().casefold() in {
         "1",
         "true",
         "yes",
@@ -198,7 +202,7 @@ def check_call() -> bool:
         return False
 
     base_url = os.getenv("LLM_BASE_URL")
-    api_key = os.getenv("LLM_API_KEY")
+    api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
     model = os.getenv("LLM_MODEL_NAME") or os.getenv("LLM_MODEL")
     if not (base_url and api_key and model):
         report(False, "пробний запит", "перевірку пропущено: налаштування неповні")
@@ -219,7 +223,7 @@ def check_call() -> bool:
                 {"type": "text", "text": "Яке число написано на зображенні? Лише цифри."},
                 {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}},
             ]}],
-            max_tokens=20,
+            max_tokens=512,
             temperature=0,
         )
     except Exception as exc:  # noqa: BLE001 — діагностика, показуємо все
@@ -234,7 +238,7 @@ def check_call() -> bool:
     usage = getattr(answer, "usage", None)
     if usage:
         print(f"       токенів: запит {usage.prompt_tokens} (з них більшість — зображення "
-              f"360×120), відповідь {usage.completion_tokens}")
+              f"360x120), відповідь {usage.completion_tokens}")
     return True
 
 

@@ -36,9 +36,8 @@ REFERENCE = HERE / "reference"
 
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
-    "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL": "не задано: назву моделі дивіться в Google AI Studio",
+    "LLM_API_KEY": "не задано: додайте NVIDIA API key у pr7/.env",
+    "LLM_MODEL": "не задано: вкажіть vision-модель NVIDIA у pr7/.env",
 }
 
 # Пробне зображення: одне число, намальоване вбудованим шрифтом Pillow.
@@ -196,7 +195,7 @@ def check_call() -> bool:
     usage = getattr(answer, "usage", None)
     if usage:
         print(f"       токенів: запит {usage.prompt_tokens} (з них більшість — зображення "
-              f"360×120), відповідь {usage.completion_tokens}")
+              f"360x120), відповідь {usage.completion_tokens}")
     return True
 
 

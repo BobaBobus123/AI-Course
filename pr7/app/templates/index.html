@@ -41,8 +41,16 @@
         .decision-review { background: #fef3c7; color: #b45309; border: 1px solid #fbbf24; }
         .decision-reject { background: #fee2e2; color: #b91c1c; border: 1px solid #f87171; }
 
+        .reasons-list { background: #fffbeb; border-left: 4px solid var(--warning); padding: 15px; border-radius: 0 8px 8px 0; margin-bottom: 16px; font-size: 14px; display: none;}
+        .reasons-list ul { margin: 5px 0 0 0; padding-left: 20px; color: #92400e; }
+
         .issues-list { background: #fff1f2; border-left: 4px solid var(--danger); padding: 15px; border-radius: 0 8px 8px 0; margin-bottom: 20px; font-size: 14px; display: none;}
         .issues-list ul { margin: 5px 0 0 0; padding-left: 20px; color: #991b1b; }
+
+        .items-section { margin-bottom: 18px; display: none; }
+        .items-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+        .items-table th, .items-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+        .items-table th { background: #f8fafc; }
 
         .data-view pre { background: #1e293b; color: #f8fafc; padding: 15px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
 
@@ -82,10 +90,32 @@
 
             <div id="resultContent" style="display: none;">
                 <div id="decisionBadge" class="decision-badge"></div>
-                
+
+                <div id="reasonsBox" class="reasons-list">
+                    <strong>Причини рішення:</strong>
+                    <ul id="reasonsList"></ul>
+                </div>
+
                 <div id="issuesBox" class="issues-list">
-                    <strong>Виявлені проблеми:</strong>
+                    <strong>Виявлені проблеми (правила):</strong>
                     <ul id="issuesList"></ul>
+                </div>
+
+                <div id="itemsSection" class="items-section">
+                    <strong>Позиції документа:</strong>
+                    <table class="items-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Назва</th>
+                                <th>Од.</th>
+                                <th>К-сть</th>
+                                <th>Ціна</th>
+                                <th>Сума</th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemsBody"></tbody>
+                    </table>
                 </div>
 
                 <div class="data-view">
@@ -145,15 +175,30 @@
                 badge.className = `decision-badge decision-${res.decision}`;
                 badge.textContent = `Рішення системи: ${res.decision}`;
 
+                // Reasons
+                const reasonsBox = document.getElementById('reasonsBox');
+                const reasonsList = document.getElementById('reasonsList');
+                reasonsList.innerHTML = '';
+                const reasons = res.reasons || [];
+                if (reasons.length > 0) {
+                    reasonsBox.style.display = 'block';
+                    reasons.forEach(r => {
+                        const li = document.createElement('li');
+                        li.textContent = r;
+                        reasonsList.appendChild(li);
+                    });
+                } else {
+                    reasonsBox.style.display = 'none';
+                }
+
                 // Issues
                 const issuesBox = document.getElementById('issuesBox');
                 const issuesList = document.getElementById('issuesList');
                 issuesList.innerHTML = '';
-                const visibleIssues = res.issues?.length
-                    ? res.issues.map(issue =>
-                        `${issue.field} (${issue.rule}): ${issue.message}`)
-                    : (res.reasons || []);
-                
+                const visibleIssues = (res.issues || []).map(issue =>
+                    `${issue.field} (${issue.rule}): ${issue.message}`
+                );
+
                 if (visibleIssues.length > 0) {
                     issuesBox.style.display = 'block';
                     visibleIssues.forEach(r => {
@@ -165,6 +210,26 @@
                     issuesBox.style.display = 'none';
                 }
 
+                // Items Table
+                const itemsSection = document.getElementById('itemsSection');
+                const itemsBody = document.getElementById('itemsBody');
+                itemsBody.innerHTML = '';
+                const items = (res.data && Array.isArray(res.data.items)) ? res.data.items : [];
+                if (items.length > 0) {
+                    itemsSection.style.display = 'block';
+                    items.forEach((item, idx) => {
+                        const tr = document.createElement('tr');
+                        [idx + 1, item.name ?? '—', item.unit ?? '—', item.quantity ?? '—', item.price ?? '—', item.sum ?? '—'].forEach(val => {
+                            const td = document.createElement('td');
+                            td.textContent = String(val);
+                            tr.appendChild(td);
+                        });
+                        itemsBody.appendChild(tr);
+                    });
+                } else {
+                    itemsSection.style.display = 'none';
+                }
+
                 // JSON Data
                 document.getElementById('jsonData').textContent = JSON.stringify(res.data, null, 2);
 
@@ -173,17 +238,29 @@
                 const mockNotice = document.getElementById('mockNotice');
                 mockNotice.style.display = m.mock ? 'block' : 'none';
                 mockNotice.textContent = m.mock ? m.mock_warning : '';
-                if(m.tokens) {
-                    document.getElementById('metaGrid').innerHTML = `
-                        <div>Модель: <span>${m.model}</span></div>
-                        <div>Режим: <span>${m.mock ? 'mock (без API)' : 'API'}</span></div>
-                        <div>Розмір до: <span>${m.image_size_orig.join('x')} px</span></div>
-                        <div>Розмір після: <span>${m.image_size_new.join('x')} px</span></div>
-                        <div>Час моделі: <span>${m.time_llm} сек</span></div>
-                        <div>Час правил: <span>${m.time_rules} сек</span></div>
-                        <div>Всього токенів: <span>${m.tokens.total_tokens}</span></div>
-                        <div>Загальний час: <span>${m.time_total} сек</span></div>
-                    `;
+                const metaGrid = document.getElementById('metaGrid');
+                metaGrid.innerHTML = '';
+                const addMeta = (label, value) => {
+                    const div = document.createElement('div');
+                    div.textContent = `${label}: `;
+                    const span = document.createElement('span');
+                    span.textContent = value;
+                    div.appendChild(span);
+                    metaGrid.appendChild(div);
+                };
+                if (m.tokens) {
+                    addMeta('Модель', m.model || '—');
+                    addMeta('Режим', m.mock ? 'mock (без API)' : 'API');
+                    addMeta('Розмір до', `${m.image_size_orig.join('x')} px (${m.image_bytes_orig} Б)`);
+                    addMeta('Розмір після', `${m.image_size_new.join('x')} px (${m.image_bytes_sent} Б)`);
+                    addMeta('Час підготовки', `${m.time_prep} сек`);
+                    addMeta('Час моделі', `${m.time_llm} сек`);
+                    addMeta('Час правил', `${m.time_rules} сек`);
+                    addMeta('Загальний час', `${m.time_total} сек`);
+                    addMeta(
+                        'Токени',
+                        `${m.tokens.total_tokens} (запит: ${m.tokens.prompt_tokens}, відповідь: ${m.tokens.completion_tokens})`
+                    );
                 }
 
             } catch (err) {

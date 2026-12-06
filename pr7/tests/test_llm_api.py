@@ -56,6 +56,15 @@ class LLMApiTests(unittest.TestCase):
         with self.assertRaises(llm.LLMResponseError):
             llm._parse_invoice_content('{"unexpected":"value"}')
 
+    def test_parser_rejects_injected_decision_field(self):
+        with self.assertRaises(llm.LLMResponseError):
+            llm._parse_invoice_content(
+                '{"doc_type":"рахунок","number":"1","decision":"auto"}'
+            )
+
+    def test_mock_mode_is_disabled_by_default(self):
+        self.assertFalse(llm.MOCK_LLM)
+
     def test_parser_accepts_json_in_text_content_blocks(self):
         content = [
             {"type": "text", "text": '{"doc_type":"рахунок на оплату",'},
