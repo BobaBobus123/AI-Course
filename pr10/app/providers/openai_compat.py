@@ -154,6 +154,11 @@ class OpenAICompatProvider:
             detail=detail,
         )
 
+    def _extra_kwargs(self) -> dict:
+        if "integrate.api.nvidia.com" in (self.base_url or ""):
+            return {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        return {}
+
     def complete(self, request: Request) -> Result:
         """Отримати відповідь цілком."""
         start = time.monotonic()
@@ -166,6 +171,7 @@ class OpenAICompatProvider:
                 temperature=request.temperature,
                 max_tokens=request.max_tokens,
                 timeout=self.timeout,
+                **self._extra_kwargs(),
             )
 
             choice = response.choices[0]
@@ -212,6 +218,7 @@ class OpenAICompatProvider:
                 timeout=self.timeout,
                 stream=True,
                 stream_options={"include_usage": True},
+                **self._extra_kwargs(),
             )
 
             for part in stream:

@@ -1,74 +1,100 @@
-"""Обмеження частоти звертань до власного API.
+"""Обмеження частоти запитів на клієнта за алгоритмом token bucket.
 
-Ліміт провайдера — спільний на весь застосунок: якщо один користувач
-сторінки натисне «скласти чернетку» двадцять разів за хвилину, 429 від
-провайдера отримають усі. Тому веб-рівень обмежує кожного клієнта ще до
-того, як запит дійде до шлюзу. Це інше обмеження, ніж `MAX_CONCURRENT`
-у шлюзі: там — скільки звертань до провайдера виконується одночасно на
-всіх, тут — скільки запитів за вікно часу дозволено одному.
-
-Хто такий «клієнт», вирішує веб-рівень: сторінка надсилає свій
-ідентифікатор у полі `client`. У справжньому застосунку це був би
-користувач із сесії або ключ API.
-
-Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
-
-* алгоритм: ковзне вікно, вікно з фіксованим початком, кошик жетонів
-  (token bucket). Що з них дає чесніше `retry_after`;
-* що відповісти, коли ліміт вичерпано: відмовити одразу з 429 і
-  `Retry-After` чи поставити в чергу з видимим місцем у ній. Для
-  чернетки, яку оператор чекає, — що краще;
-* звідки веб-рівень дізнається про відмову: виняток `RateLimited` чи
-  значення, що повертається, — і хто перетворює його на HTTP-відповідь;
-* чи потрібно колись «повертати» дозвіл (наприклад, якщо запит
-  відхилено з іншої причини) і чи рахувати запити, які провалилися.
+Захищає спільну квоту AI-провайдера від перевантаження одним клієнтом
+(denial-of-wallet) ще на вході у веб-рівень, до запуску фонової задачі.
+Кожен клієнт має власний кошик жетонів місткістю `PER_MINUTE`, який
+рівномірно поповнюється протягом 60-секундного вікна.
 """
 
+from __future__ import annotations
+
 import os
-import time
 import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
-_requests = {}
-_lock = threading.Lock()
-WINDOW = 60
+WINDOW_SECONDS = 60.0
+PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "10")))
+
 
 class RateLimited(Exception):
-    """Ліміт вичерпано. `retry_after` — через скільки секунд пробувати."""
+    """Ліміт звертань клієнта вичерпано; `retry_after` — чесний час очікування у секундах."""
 
     def __init__(self, retry_after: float) -> None:
-        super().__init__(f"ліміт вичерпано, повторіть через {retry_after:.0f} с")
-        self.retry_after = retry_after
+        self.retry_after = max(0.01, float(retry_after))
+        super().__init__(f"Ліміт звертань вичерпано, повторіть через {self.retry_after:.1f} с.")
+
+
+@dataclass
+class _ClientBucket:
+    tokens: float
+    updated_at: float
+
+
+class TokenBucketLimiter:
+    """Потокобезпечний token-bucket лімітер із прибиранням неактивних записів."""
+
+    def __init__(self, window_seconds: float = WINDOW_SECONDS) -> None:
+        self._window = float(window_seconds)
+        self._lock = threading.Lock()
+        self._buckets: dict[str, _ClientBucket] = {}
+
+    def acquire(self, client: str, *, capacity: int, now: float | None = None) -> None:
+        cap = max(1, int(capacity))
+        rate = cap / self._window
+        key = (client or "").strip() or "anonymous"
+        ts = time.monotonic() if now is None else now
+
+        with self._lock:
+            self._evict_stale(ts)
+            bucket = self._buckets.get(key)
+            if bucket is None:
+                bucket = _ClientBucket(tokens=float(cap), updated_at=ts)
+                self._buckets[key] = bucket
+            else:
+                elapsed = max(0.0, ts - bucket.updated_at)
+                bucket.tokens = min(float(cap), bucket.tokens + elapsed * rate)
+                bucket.updated_at = ts
+
+            if bucket.tokens < 1.0:
+                deficit = 1.0 - bucket.tokens
+                raise RateLimited(deficit / rate)
+
+            bucket.tokens -= 1.0
+
+    def _evict_stale(self, now: float) -> None:
+        ttl = self._window * 2.0
+        stale = [key for key, b in self._buckets.items() if now - b.updated_at > ttl]
+        for key in stale:
+            del self._buckets[key]
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+_limiter = TokenBucketLimiter(WINDOW_SECONDS)
 
 
 def settings() -> dict:
-    """Чинні обмеження — для сторінки."""
-    return {"per_minute": PER_MINUTE}
+    """Чинні параметри ліміту частоти для сторінки."""
+    return {
+        "per_minute": PER_MINUTE,
+        "window_seconds": int(WINDOW_SECONDS),
+        "algorithm": "token_bucket",
+    }
 
 
 def acquire(client: str) -> None:
-    """Зарахувати одне звертання клієнта або підняти `RateLimited`.
+    """Списати один жетон для клієнта або підняти `RateLimited`."""
+    _limiter.acquire(client, capacity=PER_MINUTE)
 
-    Викликається веб-рівнем перед створенням кожної чернетки.
-    """
-    now = time.monotonic()
 
-    with _lock:
-        requests = _requests.get(client, [])
-
-        requests = [
-            request_time
-            for request_time in requests
-            if now - request_time < WINDOW
-        ]
-
-        if len(requests) >= PER_MINUTE:
-            retry_after = WINDOW - (now - requests[0])
-            _requests[client] = requests
-            raise RateLimited(max(1, retry_after))
-
-        requests.append(now)
-        _requests[client] = requests
+def reset() -> None:
+    """Очистити стан лічильників (для ізоляції тестів)."""
+    _limiter.reset()

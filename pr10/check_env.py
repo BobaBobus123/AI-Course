@@ -33,8 +33,8 @@ STUBS = ("app/providers/openai_compat.py", "app/providers/mock.py", "app/gateway
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
     "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL": "не задано: назву моделі дивіться в Google AI Studio",
+                   "у NVIDIA API Catalog (build.nvidia.com)",
+    "LLM_MODEL": "не задано: вкажіть назву моделі (наприклад, nvidia/nemotron-3.5-super-vl-120b-a12b)",
 }
 
 PROBE_MESSAGES = [
@@ -88,9 +88,9 @@ def check_settings() -> tuple[bool, str]:
         report(False, "налаштування .env", "перевірку пропущено: немає пакета python-dotenv")
         return False, ""
 
-    if not Path(".env").exists():
+    if not (HERE / ".env").exists():
         report(False, "файл .env", "немає: скопіюйте .env.example у .env і перенесіть ключ")
-    load_dotenv()
+    load_dotenv(HERE / ".env")
     provider = os.getenv("LLM_PROVIDER", "openai")
     fallback = os.getenv("LLM_FALLBACK", "none")
     report(provider in ("openai", "mock"), f"провайдер {provider}",
@@ -177,8 +177,16 @@ def check_call(provider: str) -> bool:
     chunks = 0
     text = []
     try:
+        extra = {}
+        if "integrate.api.nvidia.com" in (base_url or ""):
+            extra["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         stream = client.chat.completions.create(
-            model=model, messages=PROBE_MESSAGES, temperature=0.3, max_tokens=200, stream=True,
+            model=model,
+            messages=PROBE_MESSAGES,
+            temperature=0.3,
+            max_tokens=200,
+            stream=True,
+            **extra,
         )
         for chunk in stream:
             if first is None:

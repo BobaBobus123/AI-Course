@@ -41,16 +41,18 @@ import time
 import random
 from typing import Callable, Iterator
 
+from pathlib import Path
 from dotenv import load_dotenv
 
 from .base import Chunk, ProviderError, Request, Result
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 FIRST_DELAY_MS = int(os.getenv("MOCK_FIRST_DELAY_MS", "600"))
 DELAY_MS = int(os.getenv("MOCK_DELAY_MS", "40"))
 FAILURE_RATE = float(os.getenv("MOCK_FAILURE_RATE", "0"))
 FAILURE_KIND = os.getenv("MOCK_FAILURE_KIND", "unavailable")
+RETRY_AFTER = float(os.getenv("MOCK_RETRY_AFTER", "1"))
 
 
 class MockProvider:
@@ -96,7 +98,7 @@ class MockProvider:
                 "rate_limit",
                 "Перевищено ліміт запитів.",
                 retryable=True,
-                retry_after=1,
+                retry_after=RETRY_AFTER,
             )
 
         raise ProviderError(
@@ -118,6 +120,17 @@ class MockProvider:
         if is_cancelled():
             raise ProviderError("cancelled", "Запит скасовано.")
 
+    @staticmethod
+    def _synthetic_usage(request: Request, text: str) -> dict:
+        prompt_chars = sum(len(str(m.get("content", ""))) for m in request.messages)
+        prompt_tokens = max(1, (prompt_chars + 3) // 4)
+        completion_tokens = max(1, (len(text) + 3) // 4)
+        return {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        }
+
     def complete(self, request: Request) -> Result:
         """Повернути відповідь цілком — після тих самих затримок і з
         тими самими збоями, що й у `stream`."""
@@ -126,11 +139,12 @@ class MockProvider:
         if random.random() < FAILURE_RATE and FAILURE_KIND != "mid_stream":
             self._raise_configured_failure()
 
+        text = self._get_text(request)
         return Result(
-            text=self._get_text(request),
+            text=text,
             provider=self.name,
             model=self.model,
-            usage=None,
+            usage=self._synthetic_usage(request, text),
             finish_reason="stop",
             elapsed=time.monotonic() - start,
         )
@@ -183,6 +197,6 @@ class MockProvider:
 
         yield Chunk(
             text="",
-            usage=None,
+            usage=self._synthetic_usage(request, text),
             finish_reason="stop",
         )

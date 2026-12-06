@@ -1,80 +1,47 @@
-"""Фонові задачі: чернетка генерується не в HTTP-запиті, а окремо.
+"""Керування фоновими задачами генерації чернеток, реєстром станів та SSE-подіями.
 
-`POST /api/drafts` повертається одразу з номером чернетки, а робота
-триває у фоні: сторінка дізнається про стан через потік подій
-(`GET /api/drafts/{id}/events`) або знімок (`GET /api/drafts/{id}`) і
-може скасувати її (`POST /api/drafts/{id}/cancel`). Так чернетка не
-прив'язана до одного HTTP-зʼєднання: сторінку можна перезавантажити,
-а потім відкрити ту саму чернетку й побачити все, що встигло статися.
-
-Модуль не знає, як влаштований шлюз і що саме генерується; він знає
-лише `Draft`, події і те, що робота виконується не в потоці запиту.
-
-Що тут дано готовим — реєстр чернеток і події. `emit` додає подію до
-журналу чернетки й будить тих, хто чекає; `subscribe` віддає події
-від указаного номера і далі в міру надходження, доки чернетка не
-дійде до кінцевого статусу. Веб-рівень перетворює це на
-server-sent events; реалізація фонової роботи до цього не торкається.
-
-Заготовки — `start` і `cancel`. Рішення з розділу 2 практичної роботи:
-
-* у чому виконувати: потік на чернетку, пул потоків, asyncio-задача?
-  Що обмежує кількість одночасних робіт — це чи шлюз;
-* порядок дій у фоновій роботі: яку подію й який статус виставити
-  спершу, що робити з фрагментами, що — з результатом і з помилкою.
-  Жоден виняток не має лишити чернетку в стані `running`;
-* скасування — спільне: фонова робота сама перевіряє прапорець між
-  фрагментами й спробами. Хто його ставить, де він живе, що
-  відбувається з текстом, який уже надіслано, і чи може скасована
-  чернетка потім стати `done`, якщо потік завершився пізніше;
-* `cancel` для чернетки, яка вже завершена чи не існує, — помилка якого
-  роду і з яким HTTP-статусом;
-* що буває зі старими чернетками: реєстр у памʼяті росте з кожною.
-  Скільки тримати і коли прибирати.
-
-Події, які розуміє сторінка (інші вона показує як є):
-
-    status     {"status": "running", "attempt": 1, "provider": "openai",
-                "fallback": false, "detail": "…"}
-    delta      {"text": "…"}                      приріст тексту
-    done       {"text": "…", "provider": "…", "model": "…",
-                "usage": {...}, "elapsed": {...}, "attempts": 2,
-                "fallback": false, "warnings": ["…"]}
-    error      {"kind": "timeout", "message": "…", "retryable": true}
-    cancelled  {}
-
-Поля — відправна точка; змінюючи їх, змініть і сторінку.
+Кожне замовлення створює `Draft` зі статусом `queued` і планується у спільному
+пулі потоків `ThreadPoolExecutor`, не блокуючи HTTP-обробник. Стан і журнал
+подій координуються через `DraftRegistry` з обмеженим зберіганням історії
+(автоматичне прибирання найстаріших завершених чернеток) та гарантією
+незмінності кінцевих статусів (`done`, `failed`, `cancelled`).
 """
+
+from __future__ import annotations
 
 import datetime
 import logging
+import os
 import threading
-import uuid
 import time
-from typing import Iterator
+import uuid
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import Iterator
+
 from .drafting import build_request, check
 from .gateway import generate
-from .providers.base import Request, ProviderError
+from .providers.base import ProviderError
 
-# Статуси, після яких подій більше не буде.
-TERMINAL = {"done", "failed", "cancelled"}
+TERMINAL = frozenset({"done", "failed", "cancelled"})
+MAX_HISTORY = max(20, int(os.getenv("DRAFTS_MAX_HISTORY", "200")))
+WORKER_POOL_SIZE = max(4, int(os.getenv("DRAFTS_WORKERS", "8")))
+
 _logger = logging.getLogger(__name__)
+
+
+class DraftNotFoundError(KeyError):
+    """Чернетку з таким ідентифікатором не знайдено."""
+
+
+class DraftConflictError(ValueError):
+    """Дія суперечить поточному кінцевому стану чернетки."""
 
 
 @dataclass
 class Draft:
-    """Стан однієї чернетки — те, що зберігається в реєстрі і йде на
-    сторінку як знімок.
-
-    `status` — `queued`, `running`, `done`, `failed`, `cancelled`.
-    `text` — накопичений текст. `attempts`, `provider`, `model`,
-    `fallback` — звідки взявся результат. `error` — остаточна помилка,
-    якщо є: `kind`, `message`, `retryable`. `elapsed` — секунди, наприклад
-    `{"first_token": 0.8, "total": 4.1}`. `warnings` — зауваження до
-    чернетки з `drafting.check`. `events` — журнал подій для потоку;
-    у знімок на сторінку не входить.
-    """
+    """Стан фонової генерації однієї чернетки."""
 
     draft_id: str
     request_id: str
@@ -93,164 +60,210 @@ class Draft:
     created_at: str = ""
     updated_at: str = ""
     events: list[dict] = field(default_factory=list)
-    cancel_event: threading.Event = field(
-        default_factory=threading.Event
-    )
+    cancel_event: threading.Event = field(default_factory=threading.Event)
 
 
-_drafts: dict[str, Draft] = {}
-_order: list[str] = []
-_lock = threading.Lock()
-_changed = threading.Condition(_lock)
-
-
-def _now() -> str:
+def _timestamp() -> str:
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
-def new_draft(request_id: str, client: str) -> Draft:
-    """Створити чернетку зі статусом `queued` і зареєструвати її.
-    Роботу не запускає — це справа `start`."""
-    draft = Draft(draft_id=uuid.uuid4().hex[:8], request_id=request_id, client=client,
-                  created_at=_now(), updated_at=_now())
-    with _lock:
-        _drafts[draft.draft_id] = draft
-        _order.insert(0, draft.draft_id)
-    return draft
+class DraftRegistry:
+    """Потокобезпечний реєстр чернеток із журналом подій і обмеженням памʼяті."""
+
+    def __init__(self, max_history: int = MAX_HISTORY) -> None:
+        self._max_history = max_history
+        self._lock = threading.Lock()
+        self.condition = threading.Condition(self._lock)
+        self.items: dict[str, Draft] = {}
+        self.order: deque[str] = deque()
+
+    def create(self, request_id: str, client: str, trace_id: str | None = None) -> Draft:
+        now = _timestamp()
+        draft = Draft(
+            draft_id=uuid.uuid4().hex[:8],
+            request_id=request_id,
+            client=client,
+            trace_id=trace_id or uuid.uuid4().hex,
+            created_at=now,
+            updated_at=now,
+        )
+        with self.condition:
+            self.items[draft.draft_id] = draft
+            self.order.appendleft(draft.draft_id)
+            self._prune_locked()
+            self.condition.notify_all()
+        return draft
+
+    def get(self, draft_id: str) -> Draft | None:
+        with self.condition:
+            return self.items.get(draft_id)
+
+    def recent(self, limit: int = 50) -> list[Draft]:
+        with self.condition:
+            ids = list(self.order)[:limit]
+            return [self.items[did] for did in ids if did in self.items]
+
+    def append_event(self, draft: Draft, event: str, data: dict | None = None) -> None:
+        with self.condition:
+            self._push_event_locked(draft, event, data or {})
+
+    def _push_event_locked(self, draft: Draft, event: str, data: dict) -> None:
+        draft.events.append({
+            "id": len(draft.events) + 1,
+            "event": event,
+            "data": data,
+        })
+        draft.updated_at = _timestamp()
+        self.condition.notify_all()
+
+    def _prune_locked(self) -> None:
+        if len(self.order) <= self._max_history:
+            return
+        kept: deque[str] = deque()
+        to_drop = len(self.order) - self._max_history
+        for did in reversed(self.order):
+            draft = self.items.get(did)
+            if to_drop > 0 and draft is not None and draft.status in TERMINAL:
+                self.items.pop(did, None)
+                to_drop -= 1
+            else:
+                kept.appendleft(did)
+        self.order = kept
+
+    def subscribe(self, draft_id: str, since: int = 0, heartbeat: float = 15.0) -> Iterator[dict | None]:
+        cursor = max(0, int(since))
+        while True:
+            with self.condition:
+                draft = self.items.get(draft_id)
+                if draft is None:
+                    return
+                batch = draft.events[cursor:]
+                if not batch:
+                    if draft.status in TERMINAL:
+                        return
+                    self.condition.wait(timeout=heartbeat)
+                    draft = self.items.get(draft_id)
+                    if draft is None:
+                        return
+                    batch = draft.events[cursor:]
+            if not batch:
+                yield None
+                continue
+            for item in batch:
+                yield item
+            cursor += len(batch)
+
+    def clear(self) -> None:
+        with self.condition:
+            self.items.clear()
+            self.order.clear()
+            self.condition.notify_all()
+
+
+_registry = DraftRegistry()
+_executor = ThreadPoolExecutor(max_workers=WORKER_POOL_SIZE, thread_name_prefix="draft-worker")
+
+# Збережені посилання для сумісності з ізоляцією стану у тестах.
+_drafts = _registry.items
+_order = _registry.order
+_changed = _registry.condition
+
+
+def new_draft(request_id: str, client: str, trace_id: str | None = None) -> Draft:
+    return _registry.create(request_id, client, trace_id=trace_id)
 
 
 def get(draft_id: str) -> Draft | None:
-    with _lock:
-        return _drafts.get(draft_id)
+    return _registry.get(draft_id)
 
 
 def list_drafts(limit: int = 50) -> list[Draft]:
-    """Чернетки, нові першими."""
-    with _lock:
-        return [_drafts[i] for i in _order[:limit]]
+    return _registry.recent(limit)
 
 
 def emit(draft: Draft, event: str, data: dict | None = None) -> None:
-    """Додати подію до журналу чернетки й розбудити підписників.
-
-    Статус і текст чернетки ця функція не змінює — це робить фонова
-    робота разом із подією, під тим самим замком, якщо їй потрібна
-    узгодженість між знімком і потоком.
-    """
-    with _changed:
-        draft.events.append({"id": len(draft.events) + 1, "event": event, "data": data or {}})
-        draft.updated_at = _now()
-        _changed.notify_all()
+    _registry.append_event(draft, event, data)
 
 
 def subscribe(draft_id: str, since: int = 0, heartbeat: float = 15.0) -> Iterator[dict | None]:
-    """Віддавати події чернетки, починаючи з номера `since + 1`.
-
-    Спершу — ті, що вже є, потім — нові в міру надходження. Завершується,
-    коли чернетка в кінцевому статусі й усі події віддано, або коли
-    чернетки немає. Якщо подій немає довше за `heartbeat` секунд, віддає
-    `None`: веб-рівень надсилає порожній коментар, щоб зʼєднання не
-    закрив проксі і щоб помітити, що клієнт відключився.
-    """
-    while True:
-        with _changed:
-            draft = _drafts.get(draft_id)
-            if draft is None:
-                return
-            pending = draft.events[since:]
-            if not pending:
-                if draft.status in TERMINAL:
-                    return
-                _changed.wait(timeout=heartbeat)
-                pending = draft.events[since:]
-        if not pending:
-            yield None
-            continue
-        for event in pending:
-            yield event
-        since += len(pending)
+    return _registry.subscribe(draft_id, since=since, heartbeat=heartbeat)
 
 
-def _run_draft(draft: Draft, sample: dict):
+def _execute_draft(draft: Draft, sample: dict) -> None:
     started = time.perf_counter()
 
+    def mark_failed(kind: str, message: str, retryable: bool) -> None:
+        with _registry.condition:
+            if draft.status in TERMINAL:
+                return
+            draft.status = "failed"
+            draft.elapsed["total"] = round(time.perf_counter() - started, 3)
+            draft.error = {
+                "kind": kind,
+                "message": message,
+                "retryable": retryable,
+                "request_id": draft.trace_id,
+            }
+            _registry._push_event_locked(draft, "error", draft.error)
+        _logger.warning(
+            "draft_failed id=%s request=%s trace=%s kind=%s retryable=%s attempts=%d total=%.3fs",
+            draft.draft_id,
+            draft.request_id,
+            draft.trace_id,
+            kind,
+            retryable,
+            draft.attempts,
+            draft.elapsed.get("total", 0.0),
+        )
+
     try:
-        with _changed:
-            if draft.cancel_event.is_set():
+        with _registry.condition:
+            if draft.cancel_event.is_set() or draft.status in TERMINAL:
                 return
-
             draft.status = "running"
-            draft.events.append({
-                "id": len(draft.events) + 1,
-                "event": "status",
-                "data": {"status": "running"}
-            })
-            _changed.notify_all()
+            _registry._push_event_locked(draft, "status", {"status": "running"})
 
-        request = build_request(sample)
+        model_request = build_request(sample)
 
-
-        def on_delta(text):
-            if not text:
+        def handle_delta(chunk_text: str) -> None:
+            if not chunk_text:
                 return
-
-            with _changed:
-                if draft.status != "running":
+            with _registry.condition:
+                if draft.status != "running" or draft.cancel_event.is_set():
                     return
-
                 if "first_token" not in draft.elapsed:
-                    draft.elapsed["first_token"] = round(
-                        time.perf_counter() - started, 3
-                    )
-                draft.text += text
-                draft.events.append({
-                    "id": len(draft.events) + 1,
-                    "event": "delta",
-                    "data": {"text": text}
-                })
-                _changed.notify_all()
+                    draft.elapsed["first_token"] = round(time.perf_counter() - started, 3)
+                draft.text += chunk_text
+                _registry._push_event_locked(draft, "delta", {"text": chunk_text})
 
-        def on_status(data):
-            with _changed:
-                if draft.status != "running":
+        def handle_status(info: dict) -> None:
+            with _registry.condition:
+                if draft.status in TERMINAL or draft.cancel_event.is_set():
                     return
-
-                if (
-                    "attempt" in data
-                    and not data.get("retry")
-                    and not data.get("done")
-                ):
+                if info.get("status") in {"queued", "running"}:
+                    draft.status = info["status"]
+                if "attempt" in info and not info.get("retry") and not info.get("done"):
                     draft.attempts += 1
-
-                if "provider" in data:
-                    draft.provider = data["provider"]
-
-                if "fallback" in data:
-                    draft.fallback = data["fallback"]
-
-                if data.get("reset"):
+                if info.get("provider"):
+                    draft.provider = str(info["provider"])
+                if "fallback" in info:
+                    draft.fallback = bool(info["fallback"])
+                if info.get("reset"):
                     draft.text = ""
-
-                draft.events.append({
-                    "id": len(draft.events) + 1,
-                    "event": "status",
-                    "data": data
-                })
-                _changed.notify_all()
+                    draft.elapsed.pop("first_token", None)
+                _registry._push_event_locked(draft, "status", dict(info))
 
         result = generate(
-            request,
-            on_delta,
-            on_status,
-            draft.cancel_event.is_set
+            model_request,
+            handle_delta,
+            handle_status,
+            draft.cancel_event.is_set,
         )
         warnings = check(result.text, sample)
 
-        with _changed:
-  
-            if draft.status != "running":
+        with _registry.condition:
+            if draft.status in TERMINAL or draft.cancel_event.is_set():
                 return
-
             draft.text = result.text
             draft.provider = result.provider
             draft.model = result.model
@@ -258,121 +271,83 @@ def _run_draft(draft: Draft, sample: dict):
             draft.warnings = warnings
             draft.elapsed["total"] = round(time.perf_counter() - started, 3)
             draft.status = "done"
-
-            draft.events.append({
-                "id": len(draft.events) + 1,
-                "event": "done",
-                "data": {
+            _registry._push_event_locked(
+                draft,
+                "done",
+                {
                     "text": draft.text,
                     "provider": draft.provider,
                     "model": draft.model,
                     "usage": draft.usage or {},
-                    "elapsed": draft.elapsed,
+                    "elapsed": dict(draft.elapsed),
                     "attempts": draft.attempts,
                     "fallback": draft.fallback,
-                    "warnings": draft.warnings
-                }
-            })
-            _changed.notify_all()
+                    "warnings": list(draft.warnings),
+                },
+            )
+        _logger.info(
+            "draft_done id=%s request=%s trace=%s provider=%s model=%s fallback=%s attempts=%d first=%.3fs total=%.3fs",
+            draft.draft_id,
+            draft.request_id,
+            draft.trace_id,
+            draft.provider,
+            draft.model,
+            draft.fallback,
+            draft.attempts,
+            draft.elapsed.get("first_token", 0.0),
+            draft.elapsed.get("total", 0.0),
+        )
 
-    except ProviderError as exc:
-        with _changed:
-            if draft.status == "cancelled":
-                return
+    except ProviderError as err:
+        if err.kind == "cancelled":
+            with _registry.condition:
+                if draft.status not in TERMINAL:
+                    draft.status = "cancelled"
+                    draft.elapsed["total"] = round(time.perf_counter() - started, 3)
+                    _registry._push_event_locked(draft, "cancelled", {})
+            return
+        mark_failed(err.kind, err.message, err.retryable)
 
-            draft.status = "failed"
-            draft.error = {
-                "kind": exc.kind,
-                "message": exc.message,
-                "retryable": exc.retryable,
-                "request_id": draft.trace_id,
-            }
+    except Exception as exc:  # noqa: BLE001 — жоден виняток не залишає чернетку в running
+        _logger.exception("unhandled draft worker exception id=%s type=%s", draft.draft_id, type(exc).__name__)
+        mark_failed("internal_error", "Під час підготовки чернетки сталася внутрішня помилка.", False)
 
-            draft.events.append({
-                "id": len(draft.events) + 1,
-                "event": "error",
-                "data": draft.error
-            })
-            _changed.notify_all()
 
-    except Exception as exc:
-        _logger.error("draft generation failed: %s", type(exc).__name__)
-        with _changed:
-            if draft.status == "cancelled":
-                return
+# Збережена назва внутрішньої функції для unit-тестів.
+_run_draft = _execute_draft
 
-            draft.status = "failed"
-            draft.error = {
-                "kind": "internal_error",
-                "message": "Не вдалося згенерувати чернетку.",
-                "retryable": False,
-                "request_id": draft.trace_id,
-            }
-
-            draft.events.append({
-                "id": len(draft.events) + 1,
-                "event": "error",
-                "data": draft.error
-            })
-            _changed.notify_all()
 
 def start(sample: dict, client: str, trace_id: str | None = None) -> Draft:
-    """Створити чернетку для звернення `sample` і запустити генерацію у
-    фоні. Повертає чернетку одразу — найімовірніше, ще `queued`."""
+    """Зареєструвати нову чернетку й поставити генерацію у пул фонових задач."""
     request_id = str(sample.get("id", uuid.uuid4().hex))
-    draft = new_draft(request_id, client)
-    if trace_id:
-        draft.trace_id = trace_id
-
-    thread = threading.Thread(
-        target=_run_draft,
-        args=(draft, sample),
-        daemon=True
-    )
+    draft = new_draft(request_id, client, trace_id=trace_id)
     try:
-        thread.start()
+        _executor.submit(_execute_draft, draft, sample)
     except RuntimeError as exc:
-        with _changed:
+        with _registry.condition:
             draft.status = "failed"
             draft.error = {
                 "kind": "internal_error",
-                "message": "Не вдалося запустити генерацію чернетки.",
+                "message": "Не вдалося запланувати фонову генерацію.",
                 "retryable": False,
                 "request_id": draft.trace_id,
             }
-            draft.events.append({
-                "id": len(draft.events) + 1,
-                "event": "error",
-                "data": draft.error,
-            })
-            _changed.notify_all()
-        raise RuntimeError("Не вдалося запустити фонову задачу.") from exc
-
+            _registry._push_event_locked(draft, "error", draft.error)
+        raise RuntimeError("Пул фонових задач недоступний.") from exc
     return draft
 
 
 def cancel(draft_id: str) -> Draft:
-    """Попросити фонову роботу зупинитися. Повертає чернетку; якщо її
-    немає або вона вже завершена — вирішуєте ви."""
-    with _changed:
-        draft = _drafts.get(draft_id)
-
+    """Скасувати активну чернетку; завершену або невідому відхилити контрольовано."""
+    with _registry.condition:
+        draft = _registry.items.get(draft_id)
         if draft is None:
-            raise KeyError("Чернетку не знайдено")
-
+            raise DraftNotFoundError("Чернетку не знайдено.")
         if draft.status in TERMINAL:
-            raise ValueError("Чернетка вже завершена")
+            raise DraftConflictError(f"Чернетку у стані '{draft.status}' вже не можна скасувати.")
 
         draft.cancel_event.set()
         draft.status = "cancelled"
-        draft.updated_at = _now()
-
-        draft.events.append({
-            "id": len(draft.events) + 1,
-            "event": "cancelled",
-            "data": {}
-        })
-
-        _changed.notify_all()
-
+        _registry._push_event_locked(draft, "cancelled", {})
+        _logger.info("draft_cancelled id=%s request=%s trace=%s", draft.draft_id, draft.request_id, draft.trace_id)
         return draft

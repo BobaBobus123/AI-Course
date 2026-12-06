@@ -1,64 +1,36 @@
-"""Шлюз до моделі: єдиний шлях, яким застосунок звертається до
-провайдера.
+"""Надійний шлюз до AI-провайдерів: таймаути, повтори, одночасність і fallback.
 
-Решта застосунку не викликає провайдерів напряму. Вона каже шлюзу
-«згенеруй» — і отримує або результат, або контрольовану помилку. Між
-цими двома подіями шлюз робить те, що не повинен робити ані провайдер,
-ані веб-рівень, ані фонова задача:
-
-* обирає провайдера за конфігурацією (`LLM_PROVIDER`) і запасний
-  варіант (`LLM_FALLBACK`);
-* тримає таймаути: на спробу, на бездіяльність у streaming, на весь
-  запит разом зі спробами;
-* повторює спроби — лише ті збої, які має сенс повторювати, з
-  наростаючою паузою й випадковою часткою, не більше `MAX_ATTEMPTS`
-  і не довше за `TOTAL_TIMEOUT`;
-* обмежує кількість одночасних звертань до провайдера на весь
-  застосунок (`MAX_CONCURRENT`);
-* перериває роботу, коли той, хто просив, передумав;
-* повідомляє, що відбувається: яка спроба, який провайдер, чи це
-  запасний варіант — щоб сторінка могла це показати.
-
-Шлюз не знає, що саме генерується (чернетка відповіді чи щось інше) і
-звідки прийшов запит (сторінка, тест, скрипт). Він знає лише
-`providers.base`.
-
-Функції нижче — заготовки. Рішення з розділу 2 практичної роботи:
-
-* три таймаути — на спробу, на бездіяльність, на весь запит. Який
-  ловить що, і що стається, коли спливає кожен із них посеред
-  streaming, коли частину тексту вже віддано;
-* які `kind` повторювати, а які ні; що робити з `retry_after` від
-  провайдера, якщо він більший за ваш бюджет часу;
-* чи повторювати спробу після того, як перший фрагмент уже віддано
-  споживачеві. Якщо так — як сказати йому «починаємо спочатку»;
-* коли вмикати запасний варіант: після всіх спроб, після першої, одразу
-  на певних видах збою? Що з результату має сказати, що він запасний;
-* що означає `MAX_CONCURRENT`, коли місця немає: чекати (скільки?) чи
-  відмовляти одразу — і як це відрізняється від обмеження частоти для
-  клієнтів у `app/limits.py`;
-* як передавати фрагменти й стан назовні: зворотний виклик, генератор,
-  черга? Як дізнаватися про скасування між фрагментами й між спробами;
-* що потрапляє в підсумок для журналу: спроби, провайдер, модель, час
-  до першого фрагмента, загальний час, токени.
+Шлюз ізольований від предметної області та HTTP-рівня: він приймає абстрактний
+`Request` і викликає лише контракт `providers.base.Provider`.
+Потокове читання кожної спроби працює через окремий потік-читач і чергу
+`queue.Queue`, що дає змогу незалежно контролювати три годинники:
+1) `TIMEOUT` — таймаут однієї спроби (включно з очікуванням першого фрагмента),
+2) `IDLE_TIMEOUT` — таймаут бездіяльності між фрагментами після старту потоку,
+3) `TOTAL_TIMEOUT` — загальний бюджет часу на весь запит (черга, спроби, паузи, fallback).
 """
-import os
+
+from __future__ import annotations
+
 import logging
-import time
+import os
+import queue
 import random
 import threading
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
+import time
+from pathlib import Path
 from typing import Callable
 
 from dotenv import load_dotenv
 
-from .providers.base import Provider, Request, Result, ProviderError
+from .providers.base import Chunk, Provider, ProviderError, Request, Result
 from .providers.mock import MockProvider
 from .providers.openai_compat import OpenAICompatProvider
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-PROVIDER = os.getenv("LLM_PROVIDER", "openai")
+_logger = logging.getLogger(__name__)
+
+PROVIDER = os.getenv("LLM_PROVIDER", "mock")
 FALLBACK = os.getenv("LLM_FALLBACK", "none")
 
 TIMEOUT = float(os.getenv("LLM_TIMEOUT", "20"))
@@ -69,16 +41,31 @@ BACKOFF_BASE = float(os.getenv("LLM_BACKOFF_BASE", "0.5"))
 BACKOFF_MAX = float(os.getenv("LLM_BACKOFF_MAX", "8"))
 MAX_CONCURRENT = int(os.getenv("LLM_MAX_CONCURRENT", "2"))
 
-# Параметри генерації — спільні для всіх провайдерів.
 MODEL = os.getenv("LLM_MODEL")
 TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.3"))
 MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "600"))
-_semaphore = threading.BoundedSemaphore(max(1, MAX_CONCURRENT))
-_logger = logging.getLogger(__name__)
+
+RETRYABLE_KINDS = frozenset({"timeout", "rate_limit", "unavailable"})
+
+_concurrency_lock = threading.Lock()
+_concurrency_limit = max(1, MAX_CONCURRENT)
+_concurrency_sem = threading.BoundedSemaphore(_concurrency_limit)
+
+
+def _get_semaphore() -> threading.BoundedSemaphore:
+    """Повернути семафор актуальної місткості (коректно реагує на зміну MAX_CONCURRENT у тестах)."""
+    global _concurrency_limit, _concurrency_sem
+    desired = max(1, int(MAX_CONCURRENT))
+    if desired != _concurrency_limit:
+        with _concurrency_lock:
+            if desired != _concurrency_limit:
+                _concurrency_limit = desired
+                _concurrency_sem = threading.BoundedSemaphore(desired)
+    return _concurrency_sem
+
 
 def settings() -> dict:
-    """Чинні налаштування шлюзу — для сторінки й журналу. Ключа тут
-    немає і бути не може."""
+    """Безпечний знімок чинних параметрів шлюзу (без API-ключа)."""
     return {
         "provider": PROVIDER,
         "fallback": FALLBACK,
@@ -96,435 +83,417 @@ def settings() -> dict:
 
 
 def make_provider(name: str) -> Provider:
-    """Зібрати провайдера за назвою: `openai` — з налаштувань доступу в
-    `.env`, `mock` — підставний. Інша назва — та сама адреса й ключ, але
-    інша модель (для запасного варіанту)."""
+    """Створити екземпляр провайдера: `mock`, `openai` або іншу назву моделі на тому ж API."""
     if name == "mock":
         return MockProvider()
 
     api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "")
     base_url = os.getenv("LLM_BASE_URL") or os.getenv(
         "OPENAI_BASE_URL",
-        "https://api.openai.com/v1",
+        "https://integrate.api.nvidia.com/v1",
     )
-
-    model = MODEL if name == "openai" else name
-
+    selected_model = MODEL if name == "openai" else name
+    if not selected_model:
+        raise ProviderError(
+            "bad_request",
+            "Не задано модель для основного провайдера (LLM_MODEL).",
+            retryable=False,
+            detail="missing_model",
+        )
     return OpenAICompatProvider(
         base_url=base_url,
         api_key=api_key,
-        model=model,
+        model=selected_model,
         timeout=TIMEOUT,
     )
 
-def _cancelled() -> ProviderError:
+
+def _cancelled_error() -> ProviderError:
+    return ProviderError("cancelled", "Генерацію скасовано оператором.", retryable=False)
+
+
+def _budget_error(detail: str = "total_timeout") -> ProviderError:
     return ProviderError(
-        "cancelled",
-        "Запит скасовано.",
+        "timeout",
+        "Перевищено загальний бюджет часу на запит.",
         retryable=False,
+        detail=detail,
     )
 
-def _wait(seconds: float, is_cancelled: Callable[[], bool]) -> None:
-    """Чекати, перевіряючи скасування."""
 
-    end_time = time.monotonic() + max(0, seconds)
-
-    while time.monotonic() < end_time:
+def _sleep_cancellable(seconds: float, is_cancelled: Callable[[], bool]) -> None:
+    target = time.monotonic() + max(0.0, seconds)
+    while True:
         if is_cancelled():
-            raise _cancelled()
+            raise _cancelled_error()
+        remaining = target - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(0.05, remaining))
 
-        remaining = end_time - time.monotonic()
-        time.sleep(min(0.1, max(0, remaining)))
 
+def _acquire_concurrency_slot(
+    sem: threading.BoundedSemaphore,
+    total_deadline: float,
+    on_status: Callable[[dict], None],
+    is_cancelled: Callable[[], bool],
+) -> None:
     if is_cancelled():
-        raise _cancelled()
+        raise _cancelled_error()
+    if sem.acquire(blocking=False):
+        return
 
-
-def _acquire_slot(
-    timeout: float,
-    is_cancelled: Callable[[], bool],
-) -> bool:
-    deadline = time.monotonic() + max(0, timeout)
+    on_status({
+        "status": "queued",
+        "detail": f"Усі {max(1, int(MAX_CONCURRENT))} слоти зайняті — очікування черги…",
+    })
+    wait_limit = min(total_deadline, time.monotonic() + max(0.05, TIMEOUT))
     while True:
         if is_cancelled():
-            raise _cancelled()
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return False
-        if _semaphore.acquire(timeout=min(0.1, remaining)):
-            return True
+            raise _cancelled_error()
+        now = time.monotonic()
+        if now >= total_deadline:
+            raise _budget_error("concurrency_wait_budget")
+        if now >= wait_limit:
+            raise ProviderError(
+                "unavailable",
+                "Сервіс зайнятий іншими запитами. Спробуйте трохи пізніше.",
+                retryable=True,
+                detail="concurrency_slot_timeout",
+            )
+        if sem.acquire(timeout=min(0.05, wait_limit - now)):
+            return
 
 
-def _future_result(
-    future,
-    timeout: float,
-    is_cancelled: Callable[[], bool],
-):
-    """Очікувати результат із перевіркою тайм-ауту та скасування."""
-    end_time = time.monotonic() + max(0, timeout)
-
-    while True:
-        if is_cancelled():
-            future.cancel()
-            raise _cancelled()
-
-        remaining = end_time - time.monotonic()
-
-        if remaining <= 0:
-            future.cancel()
-            raise TimeoutError()
-
-        try:
-            return future.result(timeout=min(0.1, remaining))
-        except TimeoutError:
-
-            if future.done():
-                raise
-
-
-def _run_attempt(
+def _stream_with_watchdogs(
     provider: Provider,
     request: Request,
     on_delta: Callable[[str], None],
     is_cancelled: Callable[[], bool],
-    deadline: float,
-) -> Result:
-    """Виконати одну потокову спробу."""
+    total_deadline: float,
+) -> tuple[Result, bool]:
+    """Прочитати одну потокову спробу з трьома незалежними таймаутами.
 
-    started = time.monotonic()
-    attempt_deadline = min(deadline, started + TIMEOUT)
+    Повертає `(Result, emitted_any_text)`. Якщо сталася помилка, підіймає
+    `ProviderError`, причому атрибут `emitted_text` позначає, чи вже
+    надходили фрагменти тексту у цій спробі.
+    """
+    attempt_started = time.monotonic()
+    attempt_deadline = min(total_deadline, attempt_started + max(0.01, TIMEOUT))
+    stop_reader = threading.Event()
+    inbox: queue.Queue[tuple[str, object]] = queue.Queue()
 
-    executor = ThreadPoolExecutor(max_workers=1)
-    stream = None
-    active_future = None
+    def should_stop() -> bool:
+        return stop_reader.is_set() or is_cancelled()
 
-    text_parts = []
-    usage = None
-    finish_reason = None
-    try:
-
-        stream_future = executor.submit(provider.stream, request, is_cancelled)
-        active_future = stream_future
-
+    def reader() -> None:
+        stream_obj = None
         try:
-            stream = _future_result(
-                stream_future,
-                attempt_deadline - time.monotonic(),
-                is_cancelled,
-            )
-        except TimeoutError as error:
-            raise ProviderError(
-                "timeout",
-                "Час створення потоку відповіді вичерпано.",
-                retryable=True,
-            ) from error
+            stream_obj = provider.stream(request, should_stop)
+            for chunk in stream_obj:
+                if should_stop():
+                    return
+                inbox.put(("chunk", chunk))
+            inbox.put(("eof", None))
+        except ProviderError as err:
+            inbox.put(("error", err))
+        except Exception as err:  # noqa: BLE001 — ізоляція невідомих збоїв провайдера
+            _logger.warning("unexpected stream reader error: %s", type(err).__name__)
+            inbox.put((
+                "error",
+                ProviderError(
+                    "unknown",
+                    "Несподіваний збій під час читання потоку.",
+                    retryable=False,
+                    detail=type(err).__name__,
+                ),
+            ))
+        finally:
+            close_fn = getattr(stream_obj, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception as close_err:  # noqa: BLE001
+                    _logger.debug("stream close ignored: %s", type(close_err).__name__)
 
-        iterator = iter(stream)
+    worker = threading.Thread(target=reader, name="gateway-stream-reader", daemon=True)
+    worker.start()
 
+    fragments: list[str] = []
+    usage: dict | None = None
+    finish_reason: str | None = None
+    got_first_chunk = False
+    emitted_text = False
+    last_chunk_at = attempt_started
+
+    try:
         while True:
             if is_cancelled():
-                raise _cancelled()
+                raise _cancelled_error()
 
             now = time.monotonic()
-            remaining_total = deadline - now
-            remaining_attempt = attempt_deadline - now
-
-            if remaining_total <= 0:
-                raise ProviderError(
+            if now >= total_deadline:
+                err = _budget_error("total_timeout_in_stream")
+                err.emitted_text = emitted_text  # type: ignore[attr-defined]
+                raise err
+            if now >= attempt_deadline:
+                err = ProviderError(
                     "timeout",
-                    "Перевищено загальний час виконання запиту.",
-                    retryable=False,
-                )
-
-            if remaining_attempt <= 0:
-                raise ProviderError(
-                    "timeout",
-                    "Час однієї спроби генерації вичерпано.",
+                    "Перевищено час очікування однієї спроби.",
                     retryable=True,
+                    detail="attempt_timeout",
                 )
+                err.emitted_text = emitted_text  # type: ignore[attr-defined]
+                raise err
 
-
-            wait_timeout = min(
-                IDLE_TIMEOUT,
-                remaining_attempt,
-                remaining_total,
-            )
-
-            future = executor.submit(next, iterator)
-            active_future = future
-
-            try:
-                chunk = _future_result(
-                    future,
-                    wait_timeout,
-                    is_cancelled,
-                )
-            except StopIteration:
-                break
-            except TimeoutError as error:
-                future.cancel()
-
-                if time.monotonic() >= deadline:
-                    raise ProviderError(
+            if got_first_chunk:
+                idle_deadline = last_chunk_at + max(0.01, IDLE_TIMEOUT)
+                if now >= idle_deadline:
+                    err = ProviderError(
                         "timeout",
-                        "Перевищено загальний час виконання запиту.",
-                        retryable=False,
-                    ) from error
+                        "Потік відповіді замовк (таймаут бездіяльності).",
+                        retryable=True,
+                        detail="idle_timeout",
+                    )
+                    err.emitted_text = emitted_text  # type: ignore[attr-defined]
+                    raise err
+                next_deadline = min(idle_deadline, attempt_deadline, total_deadline)
+            else:
+                next_deadline = min(attempt_deadline, total_deadline)
 
-                if time.monotonic() >= attempt_deadline:
-                    message = "Час однієї спроби генерації вичерпано."
-                else:
-                    message = "Час очікування фрагмента вичерпано."
+            slice_wait = min(0.05, max(0.001, next_deadline - now))
+            try:
+                tag, payload = inbox.get(timeout=slice_wait)
+            except queue.Empty:
+                continue
 
-                raise ProviderError(
-                    "timeout",
-                    message,
-                    retryable=time.monotonic() < deadline,
-                ) from error
+            if tag == "eof":
+                break
+            if tag == "error":
+                err = payload
+                assert isinstance(err, ProviderError)
+                err.emitted_text = emitted_text  # type: ignore[attr-defined]
+                raise err
+
+            chunk = payload
+            assert isinstance(chunk, Chunk)
+            got_first_chunk = True
+            last_chunk_at = time.monotonic()
 
             if chunk.text:
-                text_parts.append(chunk.text)
+                emitted_text = True
+                fragments.append(chunk.text)
                 on_delta(chunk.text)
-
             if chunk.usage is not None:
                 usage = chunk.usage
-
             if chunk.finish_reason is not None:
                 finish_reason = chunk.finish_reason
 
         if is_cancelled():
-            raise _cancelled()
+            raise _cancelled_error()
 
-        return Result(
-            text="".join(text_parts),
-            provider=provider.name,
-            model=getattr(provider, "model", MODEL),
-            usage=usage,
-            finish_reason=finish_reason or "stop",
-            elapsed=time.monotonic() - started,
+        return (
+            Result(
+                text="".join(fragments),
+                provider=provider.name,
+                model=getattr(provider, "model", None) or request.model or MODEL or "unknown",
+                usage=usage,
+                finish_reason=finish_reason or "stop",
+                elapsed=round(time.monotonic() - attempt_started, 3),
+            ),
+            emitted_text,
         )
-
     finally:
-        if stream is not None:
-            def close_stream() -> None:
-                close = getattr(stream, "close", None)
-                if close is None:
-                    return
-                try:
-                    close()
-                except Exception as error:
-                    _logger.warning(
-                        "provider stream cleanup failed: %s",
-                        type(error).__name__,
-                    )
+        stop_reader.set()
 
-            if active_future is not None and not active_future.done():
-                active_future.add_done_callback(lambda _: close_stream())
-            else:
-                close_stream()
 
-        executor.shutdown(wait=False, cancel_futures=True)
+def _compute_backoff(attempt: int, error: ProviderError, remaining_budget: float) -> float | None:
+    """Обчислити паузу перед повтором. Повертає `None`, якщо пауза не вміщується в бюджет."""
+    if remaining_budget <= 0:
+        return None
+    if error.retry_after is not None:
+        if error.retry_after >= remaining_budget:
+            return None
+        base_wait = max(0.0, float(error.retry_after))
+    else:
+        exp = min(BACKOFF_MAX, BACKOFF_BASE * (2 ** (attempt - 1)))
+        base_wait = exp * random.uniform(0.5, 1.5)
+    if base_wait >= remaining_budget:
+        return None
+    return base_wait
 
-def generate(request: Request, on_delta: Callable[[str], None],
-             on_status: Callable[[dict], None], is_cancelled: Callable[[], bool]) -> Result:
-    """Згенерувати відповідь, дотримуючись таймаутів, спроб, обмеження
-    одночасності й запасного варіанту.
 
-    `on_delta` отримує кожен фрагмент тексту, `on_status` — зміни стану
-    (наприклад, `{"attempt": 2, "provider": "openai"}` або
-    `{"fallback": True}`), `is_cancelled` опитується між фрагментами й
-    між спробами. Сигнатура — відправна точка: якщо вам зручніше
-    генератор чи черга, змініть і її, і `app/jobs.py`.
+def _provider_chain() -> list[tuple[str, bool]]:
+    chain: list[tuple[str, bool]] = [(PROVIDER, False)]
+    fb = (FALLBACK or "").strip()
+    if fb and fb.lower() != "none" and fb != PROVIDER:
+        chain.append((fb, True))
+    return chain
 
-    Повертає `Result` або підіймає `ProviderError` — уже остаточний,
-    після всіх спроб і запасного варіанту. Інших винятків назовні не
-    виходить.
-    """
+
+def generate(
+    request: Request,
+    on_delta: Callable[[str], None],
+    on_status: Callable[[dict], None],
+    is_cancelled: Callable[[], bool],
+) -> Result:
+    """Виконати запит через шлюз із таймаутами, повторами, обмеженням одночасності та fallback."""
     started = time.monotonic()
-    deadline = started + TOTAL_TIMEOUT
+    total_deadline = started + max(0.01, TOTAL_TIMEOUT)
 
     if is_cancelled():
-        raise _cancelled()
+        raise _cancelled_error()
 
-    semaphore_timeout = max(
-        0,
-        min(TIMEOUT, deadline - time.monotonic()),
-    )
-
-    if not _acquire_slot(semaphore_timeout, is_cancelled):
-        raise ProviderError(
-            "unavailable",
-            "Зараз усі місця для запитів зайняті. Спробуйте пізніше.",
-            retryable=True,
-        )
+    sem = _get_semaphore()
+    _acquire_concurrency_slot(sem, total_deadline, on_status, is_cancelled)
 
     try:
-        providers = [PROVIDER]
+        last_error: ProviderError | None = None
+        needs_reset = False
 
-        if (
-            FALLBACK
-            and FALLBACK.lower() != "none"
-            and FALLBACK != PROVIDER
-        ):
-            providers.append(FALLBACK)
-
-        last_error = None
-        reset_before_next_attempt = False
-
-        for provider_index, provider_name in enumerate(providers):
+        for provider_name, is_fallback in _provider_chain():
             if is_cancelled():
-                raise _cancelled()
-
-            if time.monotonic() >= deadline:
-                raise ProviderError(
-                    "timeout",
-                    "Перевищено загальний час виконання запиту.",
-                    retryable=False,
-                )
+                raise _cancelled_error()
+            if time.monotonic() >= total_deadline:
+                raise _budget_error("total_timeout_before_provider")
 
             provider = make_provider(provider_name)
-            is_fallback = provider_index > 0
+            max_tries = 1 if is_fallback else max(1, int(MAX_ATTEMPTS))
 
             if is_fallback:
-                status = {
+                fb_status: dict = {
+                    "status": "running",
                     "fallback": True,
                     "provider": provider_name,
+                    "detail": "Основний провайдер не відповів — перехід на запасний варіант.",
                 }
-                if reset_before_next_attempt:
-                    status["reset"] = True
-                    reset_before_next_attempt = False
-                on_status(status)
+                if needs_reset:
+                    fb_status["reset"] = True
+                    needs_reset = False
+                on_status(fb_status)
 
-
-            attempts = 1 if is_fallback else max(1, MAX_ATTEMPTS)
-
-            for attempt in range(1, attempts + 1):
+            for attempt in range(1, max_tries + 1):
                 if is_cancelled():
-                    raise _cancelled()
+                    raise _cancelled_error()
+                if time.monotonic() >= total_deadline:
+                    raise _budget_error("total_timeout_before_attempt")
 
-                remaining = deadline - time.monotonic()
-
-                if remaining <= 0:
-                    raise ProviderError(
-                        "timeout",
-                        "Перевищено загальний час виконання запиту.",
-                        retryable=False,
-                    )
-
-                status = {
+                step_status: dict = {
+                    "status": "running",
                     "attempt": attempt,
+                    "max_attempts": max_tries,
                     "provider": provider_name,
                     "fallback": is_fallback,
                 }
-                if reset_before_next_attempt:
-                    status["reset"] = True
-                    reset_before_next_attempt = False
-                on_status(status)
-
-                received_text = False
-
-                def send_delta(delta: str) -> None:
-                    nonlocal received_text
-
-                    if delta:
-                        received_text = True
-                        on_delta(delta)
+                if needs_reset:
+                    step_status["reset"] = True
+                    step_status["detail"] = "Попередня спроба обірвалася — генеруємо відповідь заново."
+                    needs_reset = False
+                on_status(step_status)
 
                 try:
-                    result = _run_attempt(
+                    result, _ = _stream_with_watchdogs(
                         provider,
                         request,
-                        send_delta,
+                        on_delta,
                         is_cancelled,
-                        deadline,
+                        total_deadline,
                     )
-
                     if result.finish_reason == "length":
                         raise ProviderError(
                             "incomplete",
-                            "Провайдер обірвав відповідь до завершення. "
-                            "Чернетку не позначено як готову.",
+                            "Модель обірвала чернетку через обмеження довжини. Чернетку не позначено готовою.",
                             retryable=False,
+                            detail="finish_reason=length",
                         )
 
+                    _logger.info(
+                        "gateway ok provider=%s model=%s attempt=%d fallback=%s elapsed=%.3fs",
+                        result.provider,
+                        result.model,
+                        attempt,
+                        is_fallback,
+                        result.elapsed or 0.0,
+                    )
                     on_status({
                         "done": True,
                         "provider": result.provider,
                         "model": result.model,
-                        "elapsed": result.elapsed,
-                        "usage": result.usage,
                         "attempt": attempt,
                         "fallback": is_fallback,
+                        "elapsed": result.elapsed,
+                        "usage": result.usage,
                     })
-
                     return result
 
-                except ProviderError as error:
-                    last_error = error
-
-                    if error.kind == "cancelled":
+                except ProviderError as err:
+                    last_error = err
+                    if err.kind == "cancelled":
                         raise
 
-                    if received_text:
-                        reset_before_next_attempt = True
+                    if getattr(err, "emitted_text", False):
+                        needs_reset = True
 
-                    if not error.retryable or attempt >= attempts:
-                        break
-
-                    remaining = deadline - time.monotonic()
-
-                    if remaining <= 0:
-                        break
-
-                    backoff = min(
-                        BACKOFF_BASE * (2 ** (attempt - 1)),
-                        BACKOFF_MAX,
+                    _logger.warning(
+                        "gateway attempt_failed provider=%s attempt=%d/%d kind=%s retryable=%s retry_after=%s detail=%s",
+                        provider_name,
+                        attempt,
+                        max_tries,
+                        err.kind,
+                        err.retryable,
+                        err.retry_after,
+                        err.detail,
                     )
 
-                    if error.retry_after is not None:
-                        backoff = max(backoff, error.retry_after)
+                    can_retry = err.retryable and err.kind in RETRYABLE_KINDS and attempt < max_tries
+                    if not can_retry:
+                        break
 
-                    backoff += random.uniform(0, 0.25)
-                    backoff = min(backoff, remaining)
+                    remaining = total_deadline - time.monotonic()
+                    delay = _compute_backoff(attempt, err, remaining)
+                    if delay is None:
+                        if err.retry_after is not None and err.retry_after >= remaining:
+                            last_error = ProviderError(
+                                "timeout",
+                                "Пауза Retry-After від провайдера перевищує бюджет часу запиту.",
+                                retryable=False,
+                                retry_after=err.retry_after,
+                                detail="retry_after_exceeds_budget",
+                            )
+                        else:
+                            last_error = _budget_error("backoff_exceeds_budget")
+                        break
 
                     on_status({
+                        "status": "running",
                         "retry": True,
                         "attempt": attempt,
-                        "delay": backoff,
-                        "kind": error.kind,
+                        "provider": provider_name,
+                        "fallback": is_fallback,
+                        "delay": round(delay, 2),
+                        "kind": err.kind,
+                        "detail": f"Спроба {attempt} не вдалася ({err.kind}); повтор через {delay:.1f} с…",
                     })
-
-                    _wait(backoff, is_cancelled)
+                    _sleep_cancellable(delay, is_cancelled)
 
         if is_cancelled():
-            raise _cancelled()
-
-        if time.monotonic() >= deadline:
-            raise ProviderError(
-                "timeout",
-                "Перевищено загальний час виконання запиту.",
-                retryable=False,
-            )
-
+            raise _cancelled_error()
         if last_error is not None:
             raise last_error
-
         raise ProviderError(
             "unknown",
-            "Не вдалося отримати відповідь від провайдера.",
+            "Не вдалося отримати чернетку від жодного провайдера.",
             retryable=False,
         )
-
     except ProviderError:
         raise
-
-    except Exception as error:
+    except Exception as exc:  # noqa: BLE001
+        _logger.error("gateway unexpected failure: %s", type(exc).__name__)
         raise ProviderError(
             "unknown",
-            "Під час генерації сталася внутрішня помилка.",
+            "Сталася внутрішня помилка під час генерації.",
             retryable=False,
-            detail=type(error).__name__,
-        ) from error
-
+            detail=type(exc).__name__,
+        ) from exc
     finally:
-        _semaphore.release()
+        sem.release()

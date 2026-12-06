@@ -69,7 +69,10 @@ def build_request(sample: dict) -> Request:
         max_tokens=config["max_tokens"],
         temperature=config["temperature"],
         model=config["model"],
-        metadata={"sample_id": sample.get("id", "")},
+        metadata={
+            "request_id": sample.get("id", ""),
+            "sample_id": sample.get("id", ""),
+        },
     )
 
 
@@ -97,12 +100,14 @@ def check(text: str, sample: dict) -> list[str]:
     def numeric_values(value: str) -> set[str]:
         values: set[str] = set()
         for match in re.finditer(pattern, value):
-            number = match.group()
+            number = match.group().strip()
             values.add(number)
             if number.isdigit():
                 values.add(str(int(number)))
             elif re.fullmatch(r"\d{1,4}(?:[./-]\d{1,2}){1,2}", number):
-                values.update(str(int(part)) for part in re.split(r"[./-]", number))
+                parts = [str(int(part)) for part in re.split(r"[./-]", number)]
+                values.update(parts)
+                values.add("|".join(parts))
         return values
 
     draft_numbers = re.findall(pattern, text)

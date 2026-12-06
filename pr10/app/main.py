@@ -74,6 +74,7 @@ async def http_error_handler(
     exc: StarletteHTTPException,
 ) -> JSONResponse:
     messages = {
+        400: ("bad_request", "Некоректний запит."),
         404: ("not_found", "Ресурс не знайдено."),
         409: ("conflict", "Дію неможливо виконати для поточного стану."),
         429: ("rate_limited", "Ліміт запитів вичерпано. Спробуйте пізніше."),
@@ -161,7 +162,10 @@ def api_create(payload: DraftIn, request: Request) -> dict:
 
     Збій провайдера стається пізніше, у фоні, і стає подією `error`.
     """
-    sample = samples.get(payload.request_id)
+    if not payload.request_id.strip():
+        raise HTTPException(status_code=400)
+
+    sample = samples.get(payload.request_id.strip())
 
     if sample is None:
         raise HTTPException(status_code=404)
@@ -228,8 +232,7 @@ def api_events(draft_id: str, request: Request) -> StreamingResponse:
 
 @app.post("/api/drafts/{draft_id}/cancel")
 def api_cancel(draft_id: str) -> dict:
-    """Скасувати генерацію. Скасування вже завершеної або невідомої
-    чернетки поки що дає 500 — який статус тут доречний, вирішуєте ви."""
+    """Скасувати активну генерацію; для невідомої чернетки — 404, для завершеної — 409."""
     try:
         draft = jobs.cancel(draft_id)
     except KeyError:

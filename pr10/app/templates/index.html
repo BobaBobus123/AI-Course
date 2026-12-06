@@ -141,7 +141,7 @@
         `відповідає: ${g.provider || '?'}${g.model ? ` (${g.model})` : ''}`,
         `запасний варіант: ${g.fallback || 'none'}`,
         `спроб до ${g.max_attempts ?? '?'}`,
-        `таймаут спроби ${g.timeout ?? '?'} с, разом ${g.total_timeout ?? '?'} с`,
+        `таймаут спроби ${g.timeout ?? '?'} с, бездіяльність ${g.idle_timeout ?? '?'} с, разом ${g.total_timeout ?? '?'} с`,
         `одночасно до ${g.max_concurrent ?? '?'}`,
         `ліміт ${l.per_minute ?? '?'} чернеток/хв на клієнта`,
         `ви — клієнт ${CLIENT}`,
@@ -362,9 +362,9 @@
     });
     source.addEventListener('cancelled', (e) => {
       logLine('cancelled');
-      renderHead({ detail: current.text ? 'текст нижче — те, що встигло прийти' : '' });
+      const detail = current.text ? 'текст нижче — те, що встигло прийти' : '';
       finish('cancelled');
-      renderHead({});
+      renderHead({ detail });
     });
     source.onopen = () => { if (current.errors) logLine('зʼєднання відновлено'); };
     // Події, яких сторінка не знає, — у журнал як є.

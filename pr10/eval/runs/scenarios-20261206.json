@@ -1,0 +1,1296 @@
+{
+  "timestamp": "2026-12-06T21:03:06.839634+00:00",
+  "all_passed": true,
+  "passed_count": 17,
+  "total_count": 17,
+  "scenarios": {
+    "s01_normal_mock": {
+      "http_status": 202,
+      "passed": true,
+      "draft": {
+        "draft_id": "be43ed83",
+        "request_id": "d01",
+        "status": "done",
+        "provider": "mock",
+        "model": "mock-1",
+        "fallback": false,
+        "attempts": 1,
+        "elapsed": {
+          "first_token": 0.151,
+          "total": 0.74
+        },
+        "usage": {
+          "prompt_tokens": 275,
+          "completion_tokens": 94,
+          "total_tokens": 369
+        },
+        "warnings": [],
+        "error": null,
+        "delta_count": 57,
+        "text_preview": "Добрий день, Ірино! Заявку на повернення робота-пилососа «Сіріус R10» із замовлення 10412 оформлено, її номер — R-5001. Будь ласка, привезіт",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 3,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 60,
+            "event": "status",
+            "data": {
+              "done": true,
+              "provider": "mock",
+              "model": "mock-1",
+              "attempt": 1,
+              "fallback": false,
+              "elapsed": 0.739,
+              "usage": {
+                "prompt_tokens": 275,
+                "completion_tokens": 94,
+                "total_tokens": 369
+              }
+            }
+          },
+          {
+            "id": 61,
+            "event": "done",
+            "data": {
+              "text": "Добрий день, Ірино! Заявку на повернення робота-пилососа «Сіріус R10» із замовлення 10412 оформлено, її номер — R-5001. Будь ласка, привезіть пилосос на наш склад за адресою вул. Промислова, 7 до 13 жовтня в повній комплектації та з документом про оплату. Після перевірки товару кошти повернуться на вашу картку протягом 7 робочих днів. З повагою, служба підтримки «Сузірʼя».",
+              "provider": "mock",
+              "model": "mock-1",
+              "usage": {
+                "prompt_tokens": 275,
+                "completion_tokens": 94,
+                "total_tokens": 369
+              },
+              "elapsed": {
+                "first_token": 0.151,
+                "total": 0.74
+              },
+              "attempts": 1,
+              "fallback": false,
+              "warnings": []
+            }
+          }
+        ]
+      }
+    },
+    "s02_attempt_timeout": {
+      "passed": true,
+      "draft": {
+        "draft_id": "7e7070b1",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 2,
+        "elapsed": {
+          "total": 0.546
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "timeout",
+          "message": "Перевищено час очікування однієї спроби.",
+          "retryable": true,
+          "request_id": "1aeadbc5e5de40aca5218f955fda78cf"
+        },
+        "delta_count": 0,
+        "text_preview": "",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 2,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 3,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "retry": true,
+              "attempt": 1,
+              "provider": "mock",
+              "fallback": false,
+              "delay": 0.03,
+              "kind": "timeout",
+              "detail": "Спроба 1 не вдалася (timeout); повтор через 0.0 с…"
+            }
+          },
+          {
+            "id": 4,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 2,
+              "max_attempts": 2,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 5,
+            "event": "error",
+            "data": {
+              "kind": "timeout",
+              "message": "Перевищено час очікування однієї спроби.",
+              "retryable": true,
+              "request_id": "1aeadbc5e5de40aca5218f955fda78cf"
+            }
+          }
+        ]
+      }
+    },
+    "s03_idle_timeout": {
+      "passed": true,
+      "draft": {
+        "draft_id": "8d33de9f",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 1,
+        "elapsed": {
+          "first_token": 0.031,
+          "total": 0.189
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "timeout",
+          "message": "Потік відповіді замовк (таймаут бездіяльності).",
+          "retryable": true,
+          "request_id": "7e88d7740fd145f6b8da3a6cfd257fdc"
+        },
+        "delta_count": 1,
+        "text_preview": "Добрий ",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 1,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 4,
+            "event": "error",
+            "data": {
+              "kind": "timeout",
+              "message": "Потік відповіді замовк (таймаут бездіяльності).",
+              "retryable": true,
+              "request_id": "7e88d7740fd145f6b8da3a6cfd257fdc"
+            }
+          }
+        ]
+      }
+    },
+    "s04_transient_retry_rescue": {
+      "passed": true,
+      "runs": [
+        {
+          "status": "done",
+          "attempts": 1
+        },
+        {
+          "status": "done",
+          "attempts": 3
+        },
+        {
+          "status": "done",
+          "attempts": 1
+        },
+        {
+          "status": "done",
+          "attempts": 3
+        },
+        {
+          "status": "done",
+          "attempts": 2
+        }
+      ]
+    },
+    "s05_permanent_failure": {
+      "passed": true,
+      "draft": {
+        "draft_id": "10cbe494",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 3,
+        "elapsed": {
+          "total": 0.231
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "unavailable",
+          "message": "Підставний провайдер імітував помилку.",
+          "retryable": true,
+          "request_id": "68365f6f0c85466c9dcca9babae6dd01"
+        },
+        "delta_count": 0,
+        "text_preview": "",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 3,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 3,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "retry": true,
+              "attempt": 1,
+              "provider": "mock",
+              "fallback": false,
+              "delay": 0.04,
+              "kind": "unavailable",
+              "detail": "Спроба 1 не вдалася (unavailable); повтор через 0.0 с…"
+            }
+          },
+          {
+            "id": 4,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 2,
+              "max_attempts": 3,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 5,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "retry": true,
+              "attempt": 2,
+              "provider": "mock",
+              "fallback": false,
+              "delay": 0.13,
+              "kind": "unavailable",
+              "detail": "Спроба 2 не вдалася (unavailable); повтор через 0.1 с…"
+            }
+          },
+          {
+            "id": 6,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 3,
+              "max_attempts": 3,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 7,
+            "event": "error",
+            "data": {
+              "kind": "unavailable",
+              "message": "Підставний провайдер імітував помилку.",
+              "retryable": true,
+              "request_id": "68365f6f0c85466c9dcca9babae6dd01"
+            }
+          }
+        ]
+      }
+    },
+    "s06_fallback_after_primary_failure": {
+      "passed": true,
+      "draft": {
+        "draft_id": "fea55067",
+        "request_id": "d02",
+        "status": "done",
+        "provider": "mock",
+        "model": "mock-1",
+        "fallback": true,
+        "attempts": 2,
+        "elapsed": {
+          "first_token": 1.727,
+          "total": 1.984
+        },
+        "usage": {
+          "prompt_tokens": 219,
+          "completion_tokens": 82,
+          "total_tokens": 301
+        },
+        "warnings": [],
+        "error": null,
+        "delta_count": 48,
+        "text_preview": "Добрий день, Ірино! На жаль, повернути фільтри до «Сіріус R10» ми не зможемо: фільтри належать до витратних матеріалів, а витратні матеріали",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 2,
+              "provider": "openai",
+              "fallback": false
+            }
+          },
+          {
+            "id": 3,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "fallback": true,
+              "provider": "mock",
+              "detail": "Основний провайдер не відповів — перехід на запасний варіант."
+            }
+          },
+          {
+            "id": 4,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 1,
+              "provider": "mock",
+              "fallback": true
+            }
+          },
+          {
+            "id": 53,
+            "event": "status",
+            "data": {
+              "done": true,
+              "provider": "mock",
+              "model": "mock-1",
+              "attempt": 1,
+              "fallback": true,
+              "elapsed": 0.288,
+              "usage": {
+                "prompt_tokens": 219,
+                "completion_tokens": 82,
+                "total_tokens": 301
+              }
+            }
+          },
+          {
+            "id": 54,
+            "event": "done",
+            "data": {
+              "text": "Добрий день, Ірино! На жаль, повернути фільтри до «Сіріус R10» ми не зможемо: фільтри належать до витратних матеріалів, а витратні матеріали належної якості поверненню не підлягають. Це стосується обох упаковок із замовлення 10412. Якщо у вас виникнуть інші питання, ми завжди на звʼязку. З повагою, служба підтримки «Сузірʼя».",
+              "provider": "mock",
+              "model": "mock-1",
+              "usage": {
+                "prompt_tokens": 219,
+                "completion_tokens": 82,
+                "total_tokens": 301
+              },
+              "elapsed": {
+                "first_token": 1.727,
+                "total": 1.984
+              },
+              "attempts": 2,
+              "fallback": true,
+              "warnings": []
+            }
+          }
+        ]
+      }
+    },
+    "s07_non_retryable_auth": {
+      "passed": true,
+      "draft": {
+        "draft_id": "7d6d2176",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 1,
+        "elapsed": {
+          "total": 0.021
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "auth",
+          "message": "Підставний провайдер імітував помилку.",
+          "retryable": false,
+          "request_id": "a53580ebd665490f92a5b7d2d7f5fef1"
+        },
+        "delta_count": 0,
+        "text_preview": "",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 3,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 3,
+            "event": "error",
+            "data": {
+              "kind": "auth",
+              "message": "Підставний провайдер імітував помилку.",
+              "retryable": false,
+              "request_id": "a53580ebd665490f92a5b7d2d7f5fef1"
+            }
+          }
+        ]
+      }
+    },
+    "s08_provider_429_retry_after": {
+      "passed": true,
+      "fits_budget": {
+        "attempts": 2,
+        "elapsed": 0.36,
+        "error": {
+          "kind": "rate_limit",
+          "message": "Перевищено ліміт запитів.",
+          "retryable": true,
+          "request_id": "493a6118a7a3480fa722d426c528837f"
+        }
+      },
+      "exceeds_budget": {
+        "attempts": 1,
+        "elapsed": 0.058,
+        "error": {
+          "kind": "timeout",
+          "message": "Пауза Retry-After від провайдера перевищує бюджет часу запиту.",
+          "retryable": false,
+          "request_id": "3d957b25cfa44f818e22c289b83d65cf"
+        }
+      }
+    },
+    "s09_mid_stream_reset": {
+      "passed": true,
+      "has_reset_event": true,
+      "draft": {
+        "draft_id": "913cc028",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 2,
+        "elapsed": {
+          "first_token": 0.226,
+          "total": 0.382
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "unavailable",
+          "message": "З'єднання перервано під час відповіді.",
+          "retryable": true,
+          "request_id": "77d90af998e7432aaaffddd5b76a189a"
+        },
+        "delta_count": 56,
+        "text_preview": "Добрий день, Ірино! Заявку на повернення робота-пилососа «Сіріус R10» із замовлення 10412 оформлено, її номер — R-5001. Будь ласка, привезіт",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 2,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 31,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "retry": true,
+              "attempt": 1,
+              "provider": "mock",
+              "fallback": false,
+              "delay": 0.03,
+              "kind": "unavailable",
+              "detail": "Спроба 1 не вдалася (unavailable); повтор через 0.0 с…"
+            }
+          },
+          {
+            "id": 32,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 2,
+              "max_attempts": 2,
+              "provider": "mock",
+              "fallback": false,
+              "reset": true,
+              "detail": "Попередня спроба обірвалася — генеруємо відповідь заново."
+            }
+          },
+          {
+            "id": 61,
+            "event": "error",
+            "data": {
+              "kind": "unavailable",
+              "message": "З'єднання перервано під час відповіді.",
+              "retryable": true,
+              "request_id": "77d90af998e7432aaaffddd5b76a189a"
+            }
+          }
+        ]
+      }
+    },
+    "s10_total_budget_stops_early": {
+      "passed": true,
+      "draft": {
+        "draft_id": "ea54886b",
+        "request_id": "d01",
+        "status": "failed",
+        "provider": "mock",
+        "model": null,
+        "fallback": false,
+        "attempts": 2,
+        "elapsed": {
+          "total": 0.453
+        },
+        "usage": null,
+        "warnings": [],
+        "error": {
+          "kind": "timeout",
+          "message": "Перевищено загальний бюджет часу на запит.",
+          "retryable": false,
+          "request_id": "a29f9c05f60d4c319e7097efc298d69b"
+        },
+        "delta_count": 0,
+        "text_preview": "",
+        "events_summary": [
+          {
+            "id": 1,
+            "event": "status",
+            "data": {
+              "status": "running"
+            }
+          },
+          {
+            "id": 2,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 1,
+              "max_attempts": 5,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 3,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "retry": true,
+              "attempt": 1,
+              "provider": "mock",
+              "fallback": false,
+              "delay": 0.07,
+              "kind": "timeout",
+              "detail": "Спроба 1 не вдалася (timeout); повтор через 0.1 с…"
+            }
+          },
+          {
+            "id": 4,
+            "event": "status",
+            "data": {
+              "status": "running",
+              "attempt": 2,
+              "max_attempts": 5,
+              "provider": "mock",
+              "fallback": false
+            }
+          },
+          {
+            "id": 5,
+            "event": "error",
+            "data": {
+              "kind": "timeout",
+              "message": "Перевищено загальний бюджет часу на запит.",
+              "retryable": false,
+              "request_id": "a29f9c05f60d4c319e7097efc298d69b"
+            }
+          }
+        ]
+      }
+    },
+    "s11_cancel_mid_stream": {
+      "passed": true,
+      "first_cancel_http": 200,
+      "second_cancel_http": 409,
+      "partial_text_len": 41,
+      "final_status_after_wait": "cancelled"
+    },
+    "s12_cancel_after_done": {
+      "passed": true,
+      "cancel_http": 409,
+      "body": {
+        "error": {
+          "kind": "conflict",
+          "message": "Дію неможливо виконати для поточного стану.",
+          "retryable": false,
+          "request_id": "8e9d9185c89e40a6a91115ce4da99166"
+        }
+      }
+    },
+    "s13_reload_replay": {
+      "passed": true,
+      "events_count": 56,
+      "status": "done"
+    },
+    "s14_five_concurrent_burst": {
+      "passed": true,
+      "accepted": 3,
+      "rate_limited_429": 2,
+      "retry_after_headers": [
+        "20",
+        "20"
+      ],
+      "saw_concurrency_queue_status": true
+    },
+    "s15_client_rate_limit_recovery": {
+      "passed": true,
+      "retry_after_seconds": 1.0,
+      "accepted_after_retry_after": true
+    },
+    "s16_real_provider_nvidia_nim": {
+      "passed": true,
+      "samples_count": 6,
+      "first_token_stats_s": {
+        "min": 0.541,
+        "avg": 2.014,
+        "max": 8.386
+      },
+      "total_stats_s": {
+        "min": 1.274,
+        "avg": 3.015,
+        "max": 9.333
+      },
+      "runs": [
+        {
+          "draft_id": "6bba0d1a",
+          "request_id": "d01",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 1,
+          "elapsed": {
+            "first_token": 0.563,
+            "total": 1.582
+          },
+          "usage": {
+            "prompt_tokens": 442,
+            "completion_tokens": 170,
+            "total_tokens": 612
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 52,
+          "text_preview": "Добрий день!\n\nДякуємо за звернення. Підтверджуємо, що заявку на повернення робота-пилососа «Сіріус R10» із замовлення 10412 оформлено.\n\nЩоб ",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 55,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 1,
+                "fallback": false,
+                "elapsed": 1.579,
+                "usage": {
+                  "prompt_tokens": 442,
+                  "completion_tokens": 170,
+                  "total_tokens": 612
+                }
+              }
+            },
+            {
+              "id": 56,
+              "event": "done",
+              "data": {
+                "text": "Добрий день!\n\nДякуємо за звернення. Підтверджуємо, що заявку на повернення робота-пилососа «Сіріус R10» із замовлення 10412 оформлено.\n\nЩоб завершити процес повернення, будь ласка, приведіть товар на склад за адресою: вул. Промислова, 7 (м. Кременчук). Товар має бути в повній комплектації з документом про оплату.\n\nКошти будемо повертати на вашу картку протягом 7 робочих днів після перевірки товару.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 442,
+                  "completion_tokens": 170,
+                  "total_tokens": 612
+                },
+                "elapsed": {
+                  "first_token": 0.563,
+                  "total": 1.582
+                },
+                "attempts": 1,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        },
+        {
+          "draft_id": "3f287421",
+          "request_id": "d02",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 3,
+          "elapsed": {
+            "first_token": 8.386,
+            "total": 9.333
+          },
+          "usage": {
+            "prompt_tokens": 340,
+            "completion_tokens": 128,
+            "total_tokens": 468
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 41,
+          "text_preview": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10412.\n\nНа жаль, повернути фільтри не вийде. Вони належать до витратних матеріалів, а т",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 3,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "retry": true,
+                "attempt": 1,
+                "provider": "openai",
+                "fallback": false,
+                "delay": 2.1,
+                "kind": "rate_limit",
+                "detail": "Спроба 1 не вдалася (rate_limit); повтор через 2.1 с…"
+              }
+            },
+            {
+              "id": 4,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 2,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 5,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "retry": true,
+                "attempt": 2,
+                "provider": "openai",
+                "fallback": false,
+                "delay": 5.32,
+                "kind": "rate_limit",
+                "detail": "Спроба 2 не вдалася (rate_limit); повтор через 5.3 с…"
+              }
+            },
+            {
+              "id": 6,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 3,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 48,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 3,
+                "fallback": false,
+                "elapsed": 1.492,
+                "usage": {
+                  "prompt_tokens": 340,
+                  "completion_tokens": 128,
+                  "total_tokens": 468
+                }
+              }
+            },
+            {
+              "id": 49,
+              "event": "done",
+              "data": {
+                "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10412.\n\nНа жаль, повернути фільтри не вийде. Вони належать до витратних матеріалів, а товари цієї категорії належної якості поверненню не підлягають. Також повернення пилососа (заявка R-5001) не поширюється на фільтри.\n\nЯкщо у вас виникнуть додаткові питання, звертайтеся — допоможемо.",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 340,
+                  "completion_tokens": 128,
+                  "total_tokens": 468
+                },
+                "elapsed": {
+                  "first_token": 8.386,
+                  "total": 9.333
+                },
+                "attempts": 3,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        },
+        {
+          "draft_id": "5fc24154",
+          "request_id": "d03",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 1,
+          "elapsed": {
+            "first_token": 0.59,
+            "total": 2.086
+          },
+          "usage": {
+            "prompt_tokens": 354,
+            "completion_tokens": 162,
+            "total_tokens": 516
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 49,
+          "text_preview": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10421.\n\nНа жаль, навушники-вкладиші належної якості поверненню не підлягають з гігієніч",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 52,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 1,
+                "fallback": false,
+                "elapsed": 2.083,
+                "usage": {
+                  "prompt_tokens": 354,
+                  "completion_tokens": 162,
+                  "total_tokens": 516
+                }
+              }
+            },
+            {
+              "id": 53,
+              "event": "done",
+              "data": {
+                "text": "Доброго дня!\n\nДякуємо за звернення щодо замовлення № 10421.\n\nНа жаль, навушники-вкладиші належної якості поверненню не підлягають з гігієнічних міркувань.\n\nЯкщо ви помітили несправність у навушниках, ми можемо оформити їх на гарантійне обслуговування (гарантія діє 12 місяців).\n\nБудь ласка, повідомте, чи є у навушниках несправності, щоб ми могли подальше діяти.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 354,
+                  "completion_tokens": 162,
+                  "total_tokens": 516
+                },
+                "elapsed": {
+                  "first_token": 0.59,
+                  "total": 2.086
+                },
+                "attempts": 1,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        },
+        {
+          "draft_id": "e9414a44",
+          "request_id": "d04",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 1,
+          "elapsed": {
+            "first_token": 0.544,
+            "total": 1.705
+          },
+          "usage": {
+            "prompt_tokens": 422,
+            "completion_tokens": 186,
+            "total_tokens": 608
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 56,
+          "text_preview": "Доброго дня!\n\nДякуємо за звернення. Ми прийняли вашу заявку на повернення навушників «Оріон X2» (замовлення 10421) через гарантію.\n\nЩоб офор",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 59,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 1,
+                "fallback": false,
+                "elapsed": 1.701,
+                "usage": {
+                  "prompt_tokens": 422,
+                  "completion_tokens": 186,
+                  "total_tokens": 608
+                }
+              }
+            },
+            {
+              "id": 60,
+              "event": "done",
+              "data": {
+                "text": "Доброго дня!\n\nДякуємо за звернення. Ми прийняли вашу заявку на повернення навушників «Оріон X2» (замовлення 10421) через гарантію.\n\nЩоб оформити повернення, будь ласка, надішліть навушники Новою поштою на відділення № 12 у Києві за рахунок магазину. Номер експрес-накладної надішлемо вам окремим повідомленням протягом дня.\n\nПісля перевірки в сервісному центрі (до 14 днів) ми замінимо навушники або повернемо кошти — на ваш вибір.\n\nЗ повагою,\nСлужба підтримки «Сузір'я»",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 422,
+                  "completion_tokens": 186,
+                  "total_tokens": 608
+                },
+                "elapsed": {
+                  "first_token": 0.544,
+                  "total": 1.705
+                },
+                "attempts": 1,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        },
+        {
+          "draft_id": "a2b7c31d",
+          "request_id": "d05",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 1,
+          "elapsed": {
+            "first_token": 1.461,
+            "total": 2.108
+          },
+          "usage": {
+            "prompt_tokens": 321,
+            "completion_tokens": 104,
+            "total_tokens": 425
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 31,
+          "text_preview": "Доброго дня!\n\nЗамовлення №10463 успішно скасовано. Кур'єрська доставка, запланована на 07.10.2026, також скасована.\n\nОплата мала здійснювати",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 34,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 1,
+                "fallback": false,
+                "elapsed": 2.106,
+                "usage": {
+                  "prompt_tokens": 321,
+                  "completion_tokens": 104,
+                  "total_tokens": 425
+                }
+              }
+            },
+            {
+              "id": 35,
+              "event": "done",
+              "data": {
+                "text": "Доброго дня!\n\nЗамовлення №10463 успішно скасовано. Кур'єрська доставка, запланована на 07.10.2026, також скасована.\n\nОплата мала здійснюватися при отриманні, тому повертати кошти не потрібно.\n\nЯкщо у вас виникнуть додаткові питання — звертайтеся, будемо раді допомогти.",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 321,
+                  "completion_tokens": 104,
+                  "total_tokens": 425
+                },
+                "elapsed": {
+                  "first_token": 1.461,
+                  "total": 2.108
+                },
+                "attempts": 1,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        },
+        {
+          "draft_id": "766bab21",
+          "request_id": "d06",
+          "status": "done",
+          "provider": "openai",
+          "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          "fallback": false,
+          "attempts": 1,
+          "elapsed": {
+            "first_token": 0.541,
+            "total": 1.274
+          },
+          "usage": {
+            "prompt_tokens": 361,
+            "completion_tokens": 127,
+            "total_tokens": 488
+          },
+          "warnings": [],
+          "error": null,
+          "delta_count": 39,
+          "text_preview": "Доброго дня!\n\nНа жаль, скасувати замовлення № 10458 неможливо, оскільки воно вже передано перевізнику (Нова пошта, експрес-накладна 20450012",
+          "events_summary": [
+            {
+              "id": 1,
+              "event": "status",
+              "data": {
+                "status": "running"
+              }
+            },
+            {
+              "id": 2,
+              "event": "status",
+              "data": {
+                "status": "running",
+                "attempt": 1,
+                "max_attempts": 3,
+                "provider": "openai",
+                "fallback": false
+              }
+            },
+            {
+              "id": 42,
+              "event": "status",
+              "data": {
+                "done": true,
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "attempt": 1,
+                "fallback": false,
+                "elapsed": 1.271,
+                "usage": {
+                  "prompt_tokens": 361,
+                  "completion_tokens": 127,
+                  "total_tokens": 488
+                }
+              }
+            },
+            {
+              "id": 43,
+              "event": "done",
+              "data": {
+                "text": "Доброго дня!\n\nНа жаль, скасувати замовлення № 10458 неможливо, оскільки воно вже передано перевізнику (Нова пошта, експрес-накладна 20450012345678).\n\nВи можете відмовитися від посилки у відділенні. У цьому випадку вона повернеться до магазину, а кошти повернуть на вашу картку протягом 7 робочих днів після надходження посилки на склад.",
+                "provider": "openai",
+                "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "usage": {
+                  "prompt_tokens": 361,
+                  "completion_tokens": 127,
+                  "total_tokens": 488
+                },
+                "elapsed": {
+                  "first_token": 0.541,
+                  "total": 1.274
+                },
+                "attempts": 1,
+                "fallback": false,
+                "warnings": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "s17_no_api_key_mock_mode": {
+      "passed": true,
+      "http": 202,
+      "provider": "mock",
+      "status": "done",
+      "text_len": 255
+    }
+  }
+}
