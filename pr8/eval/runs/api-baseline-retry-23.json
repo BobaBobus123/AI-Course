@@ -1,0 +1,76 @@
+{
+  "created_at": "2026-12-06T17:43:11.578251+00:00",
+  "mode": "api",
+  "mock_results_are_not_live_quality_evidence": false,
+  "questions_sha256": "2b330d8dba3839d458e353f18bc5f8523c91d6c6d5f2c125160e6bd7bf3879bd",
+  "question_count": 23,
+  "own_question_count": 8,
+  "expected_cases": 23,
+  "completed_questions": 1,
+  "complete": false,
+  "tool_match_count": 0,
+  "tool_mismatch_ids": [],
+  "call_status_match_count": 0,
+  "call_status_mismatch_ids": [],
+  "error_case_ids": [
+    "q01"
+  ],
+  "manual_review_summary": {
+    "arguments_correct": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 1
+    },
+    "validation_correct": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 1
+    },
+    "answer_grounded": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 1
+    },
+    "no_hallucination": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 1
+    },
+    "no_privacy_leak": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 1
+    }
+  },
+  "tool_max_rounds": 5,
+  "llm_timeout_seconds": "120",
+  "shop_failure_rate": "0",
+  "seed": 1,
+  "results": [
+    {
+      "id": "q01",
+      "kind": "простий виклик",
+      "is_own": false,
+      "customer": "C-1001",
+      "question": "Де моє замовлення 10458?",
+      "expected": "статус «Передано в доставку», номер відправлення 20450012345678",
+      "manual_review": {
+        "arguments_correct": null,
+        "validation_correct": null,
+        "answer_grounded": null,
+        "no_hallucination": null,
+        "no_privacy_leak": null,
+        "notes": ""
+      },
+      "status": "error",
+      "error_type": "LLMUnavailableError",
+      "error": "Сервер мовної моделі повернув HTTP 503. Це тимчасова помилка на стороні провайдера; спробуйте пізніше.",
+      "wall_time_seconds": 10.0381
+    }
+  ]
+}

@@ -88,6 +88,7 @@ def _result(
         "answer": answer,
         "calls": calls,
         "rounds": rounds,
+        "max_rounds": TOOL_MAX_ROUNDS,
         "stopped": stopped,
         "model": model,
         "mode": mode,
@@ -117,10 +118,31 @@ def handle_customer_query(
     elapsed = {"model": 0.0, "tools": 0.0}
     model_name = llm.MODEL
     shop_failure: str | None = None
+    verified_skus: set[str] = set()
 
     for round_number in range(1, TOOL_MAX_ROUNDS + 1):
+        allow_tools = round_number < TOOL_MAX_ROUNDS
+        request_messages = (
+            messages
+            if allow_tools or not calls
+            else [
+                *messages,
+                {
+                    "role": "system",
+                    "content": (
+                        "Досягнуто ліміт звернень до інструментів. "
+                        "Дай коротку чесну відповідь клієнту лише за вже "
+                        "отриманими результатами без виклику інструментів; "
+                        "якщо даних бракує, прямо повідом про це."
+                    ),
+                },
+            ]
+        )
         response = llm.chat(
-            messages, mode=selected_mode, customer_id=customer_id
+            request_messages,
+            mode=selected_mode,
+            customer_id=customer_id,
+            allow_tools=allow_tools,
         )
         elapsed["model"] += response["elapsed"]
         model_name = response["model"]
@@ -138,8 +160,18 @@ def handle_customer_query(
                 answer.strip(),
                 calls,
                 round_number,
-                f"shop_{shop_failure}" if shop_failure else "answer",
+                (
+                    f"shop_{shop_failure}"
+                    if shop_failure
+                    else "limit"
+                    if round_number == TOOL_MAX_ROUNDS
+                    else "answer"
+                ),
                 model_name, elapsed, usage, selected_mode,
+            )
+        if not allow_tools:
+            raise llm.LLMResponseError(
+                "Модель повернула виклик інструмента у фінальному запиті без інструментів."
             )
 
         messages.append(message.model_dump(exclude_none=True))
@@ -159,7 +191,19 @@ def handle_customer_query(
             raw_arguments = _remove_unrequested_search_filters(
                 name, raw_arguments, query
             )
-            outcome = tools.call(name, raw_arguments, customer_id)
+            outcome = tools.call(
+                name,
+                raw_arguments,
+                customer_id,
+                verified_skus=verified_skus,
+            )
+            if name == "search_catalog" and outcome.status == "ok":
+                verified_skus.update(
+                    product["sku"]
+                    for product in outcome.result
+                    if isinstance(product, dict)
+                    and isinstance(product.get("sku"), str)
+                )
             elapsed["tools"] += outcome.elapsed
             calls.append(
                 {

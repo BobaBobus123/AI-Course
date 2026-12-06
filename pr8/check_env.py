@@ -42,8 +42,8 @@ HERE = Path(__file__).parent
 HINTS = {
     "LLM_BASE_URL": "не задано: скопіюйте .env.example у .env",
     "LLM_API_KEY": "не задано: перенесіть ключ із .env попередніх робіт або візьміть "
-                   "у Google AI Studio (aistudio.google.com)",
-    "LLM_MODEL_NAME": "не задано: назву моделі дивіться в Google AI Studio",
+                   "у NVIDIA API Catalog (build.nvidia.com)",
+    "LLM_MODEL_NAME": "не задано: назву моделі дивіться в NVIDIA API Catalog",
 }
 
 # Пробний інструмент. Питання про курс валюти на вигадану дату: відповісти
@@ -115,9 +115,9 @@ def check_settings() -> bool:
         report(False, "налаштування .env", "перевірку пропущено: немає пакета python-dotenv")
         return False
 
-    if not Path(".env").exists():
+    if not (HERE / ".env").exists():
         report(False, "файл .env", "немає: скопіюйте .env.example у .env і перенесіть ключ")
-    load_dotenv()
+    load_dotenv(dotenv_path=HERE / ".env")
     ok = True
     for name in SETTINGS:
         value = os.getenv(name)
@@ -176,15 +176,23 @@ def check_call() -> bool:
         report(False, "пробний запит", "перевірку пропущено: налаштування неповні")
         return False
 
-    client = OpenAI(base_url=base_url, api_key=api_key, timeout=30)
+    timeout = float(
+        os.getenv("LLM_TIMEOUT_SECONDS", os.getenv("LLM_TIMEOUT", "45"))
+    )
+    client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
     messages = [{"role": "user", "content": PROBE_QUESTION}]
+    extra = (
+        {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        if "integrate.api.nvidia.com" in base_url
+        else {}
+    )
     started = time.perf_counter()
     try:
         with_tool = client.chat.completions.create(
-            model=model, messages=messages, tools=[PROBE_TOOL], temperature=0, max_tokens=200,
+            model=model, messages=messages, tools=[PROBE_TOOL], temperature=0, max_tokens=200, **extra,
         )
         without_tool = client.chat.completions.create(
-            model=model, messages=messages, temperature=0, max_tokens=200,
+            model=model, messages=messages, temperature=0, max_tokens=200, **extra,
         )
     except Exception as exc:  # noqa: BLE001 — діагностика, показуємо все
         report(False, "пробний запит з інструментом", f"збій ({type(exc).__name__}): {exc}")
@@ -214,7 +222,7 @@ def check_call() -> bool:
     if with_tool.usage and without_tool.usage:
         extra = with_tool.usage.prompt_tokens - without_tool.usage.prompt_tokens
         print(f"       токенів запиту: з описом інструмента {with_tool.usage.prompt_tokens}, "
-              f"без нього {without_tool.usage.prompt_tokens} (опис одного інструмента ≈ {extra})")
+              f"без нього {without_tool.usage.prompt_tokens} (опис одного інструмента: about {extra})")
     return True
 
 

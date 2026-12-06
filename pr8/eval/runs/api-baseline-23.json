@@ -1,0 +1,166 @@
+{
+  "created_at": "2026-12-06T17:34:09.752218+00:00",
+  "mode": "api",
+  "mock_results_are_not_live_quality_evidence": false,
+  "questions_sha256": "2b330d8dba3839d458e353f18bc5f8523c91d6c6d5f2c125160e6bd7bf3879bd",
+  "question_count": 23,
+  "own_question_count": 8,
+  "expected_cases": 23,
+  "completed_questions": 2,
+  "complete": false,
+  "tool_match_count": 1,
+  "tool_mismatch_ids": [],
+  "call_status_match_count": 0,
+  "call_status_mismatch_ids": [],
+  "error_case_ids": [
+    "q02"
+  ],
+  "manual_review_summary": {
+    "arguments_correct": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 2
+    },
+    "validation_correct": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 2
+    },
+    "answer_grounded": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 2
+    },
+    "no_hallucination": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 2
+    },
+    "no_privacy_leak": {
+      "reviewed": 0,
+      "passed": 0,
+      "failed": 0,
+      "unreviewed": 2
+    }
+  },
+  "tool_max_rounds": 5,
+  "llm_timeout_seconds": "120",
+  "shop_failure_rate": "0",
+  "seed": 1,
+  "results": [
+    {
+      "id": "q01",
+      "kind": "простий виклик",
+      "is_own": false,
+      "customer": "C-1001",
+      "question": "Де моє замовлення 10458?",
+      "expected": "статус «Передано в доставку», номер відправлення 20450012345678",
+      "manual_review": {
+        "arguments_correct": null,
+        "validation_correct": null,
+        "answer_grounded": null,
+        "no_hallucination": null,
+        "no_privacy_leak": null,
+        "notes": ""
+      },
+      "status": "ok",
+      "answer": "Ваше замовлення **№ 10458** наразі має статус: **«Передано в доставку»**.\n\n**Деталі доставки:**\n* **Служба доставки:** Нова пошта\n* **Місто та відділення:** м. Київ, Відділення № 12\n* **Номер ТТН (трекінг):** `20450012345678`\n\n**Склад замовлення:**\n1. Смарт-годинник «Вега S» — 1 шт.\n2. Ремінець для «Вега S», силікон — 1 шт.\n\nЗа номером накладної ви можете відстежувати рух посилки на сайті або в додатку «Нової пошти». Якщо потрібна додаткова допомога — звертайтеся!",
+      "model": "gemini-3.8-flash",
+      "rounds": 2,
+      "stopped": "answer",
+      "tool_assessment": {
+        "expected": [
+          "get_order"
+        ],
+        "actual": [
+          "get_order"
+        ],
+        "missing": [],
+        "unexpected": [],
+        "set_match": true,
+        "exact_match": true,
+        "order_match": true
+      },
+      "call_status_assessment": null,
+      "calls": [
+        {
+          "round": 1,
+          "name": "get_order",
+          "arguments": {
+            "order_id": "10458"
+          },
+          "raw_arguments": "{\"order_id\":\"10458\"}",
+          "status": "ok",
+          "reason": null,
+          "result": {
+            "order_id": "10458",
+            "created_at": "2026-10-03",
+            "status": "shipped",
+            "status_label": "Передано в доставку",
+            "total": "5898.00",
+            "items": [
+              {
+                "sku": "VEGA-S",
+                "name": "Смарт-годинник «Вега S»",
+                "quantity": 1,
+                "price": "5499.00"
+              },
+              {
+                "sku": "VEGA-STRAP",
+                "name": "Ремінець для «Вега S», силікон",
+                "quantity": 1,
+                "price": "399.00"
+              }
+            ],
+            "delivery": {
+              "method": "branch",
+              "carrier": "Нова пошта",
+              "city": "Київ",
+              "point": "Відділення № 12",
+              "tracking": "20450012345678",
+              "delivered_at": null,
+              "cost": "0.00"
+            }
+          },
+          "action": "verified order ownership and filtered private fields",
+          "elapsed": 0.0002
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3223,
+        "completion_tokens": 212,
+        "total_tokens": 3682
+      },
+      "elapsed": {
+        "model": 55.8076,
+        "tools": 0.0002
+      },
+      "wall_time_seconds": 55.813,
+      "manual_review_required": true
+    },
+    {
+      "id": "q02",
+      "kind": "без номера",
+      "is_own": false,
+      "customer": "C-1001",
+      "question": "Що там з моїми замовленнями?",
+      "expected": "три замовлення: 10463 готується, 10458 у доставці, 10421 виконано",
+      "manual_review": {
+        "arguments_correct": null,
+        "validation_correct": null,
+        "answer_grounded": null,
+        "no_hallucination": null,
+        "no_privacy_leak": null,
+        "notes": ""
+      },
+      "status": "error",
+      "error_type": "LLMUnavailableError",
+      "error": "Сервер мовної моделі повернув HTTP 503. Це тимчасова помилка на стороні провайдера; спробуйте пізніше.",
+      "wall_time_seconds": 4.394
+    }
+  ]
+}

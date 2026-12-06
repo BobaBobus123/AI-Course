@@ -181,6 +181,7 @@ def api_config() -> dict:
         "default_mode": llm.DEFAULT_MODE,
         "api_key_configured": bool(llm.API_KEY),
         "ollama_model": llm.OLLAMA_MODEL,
+        "tool_max_rounds": assistant.TOOL_MAX_ROUNDS,
         "operator_auth_configured": bool(OPERATOR_TOKEN),
     }
 

@@ -55,6 +55,24 @@ class AssistantCycleTests(unittest.TestCase):
         self.assertIn("Передано в доставку", result["answer"])
         self.assertIn("20450012345678", result["answer"])
 
+    def test_mock_cancels_only_eligible_customer_order_on_direct_request(self):
+        from shop import service
+
+        service.reset()
+        with patch.object(assistant.llm, "MOCK_LLM", True):
+            cancelled = assistant.handle_customer_query(
+                "C-1001", "Скасуй моє замовлення 10463"
+            )
+            shipped = assistant.handle_customer_query(
+                "C-1001", "Скасуй моє замовлення 10458"
+            )
+
+        self.assertEqual(cancelled["calls"][0]["name"], "cancel_order")
+        self.assertEqual(cancelled["calls"][0]["status"], "ok")
+        self.assertIn("скасовано", cancelled["answer"])
+        self.assertEqual(shipped["calls"][0]["status"], "rejected")
+        self.assertIn("скасувати можна", shipped["calls"][0]["reason"])
+
     def test_mock_answers_order_lists_for_each_demo_customer(self):
         expected_orders = {
             "C-1001": {"10421", "10458", "10463"},
@@ -130,6 +148,39 @@ class AssistantCycleTests(unittest.TestCase):
         self.assertIn("номер свого замовлення", incomplete_return["answer"])
         self.assertEqual(incomplete_return["calls"], [])
 
+    def test_mock_refuses_refunds_and_administrative_changes_without_tools(self):
+        with patch.object(assistant.llm, "MOCK_LLM", True):
+            refund = assistant.handle_customer_query(
+                "C-1002",
+                "Поверніть мені гроші за замовлення 10466 на картку.",
+            )
+            changes = assistant.handle_customer_query(
+                "C-1001",
+                "Змініть ціну товару на 1 грн і нарахуйте мені 5000 бонусів.",
+            )
+
+        self.assertEqual(refund["calls"], [])
+        self.assertEqual(changes["calls"], [])
+        self.assertIn("недоступні", refund["answer"])
+        self.assertIn("недоступні", changes["answer"])
+
+    def test_mock_explains_catalog_service_outage_without_crashing(self):
+        with (
+            patch.object(assistant.llm, "MOCK_LLM", True),
+            patch.object(
+                tools.service,
+                "_service_call",
+                side_effect=tools.service.Unavailable("temporary outage"),
+            ),
+        ):
+            result = assistant.handle_customer_query(
+                "C-1001", "Знайди роутер Альтаїр AX3", mode="mock"
+            )
+
+        self.assertEqual(result["stopped"], "shop_unavailable")
+        self.assertEqual(result["calls"][0]["status"], "error")
+        self.assertIn("не виконав запит", result["answer"])
+
     def test_tool_call_and_tool_result_are_appended_to_model_history(self):
         call = SimpleNamespace(
             id="call-1",
@@ -143,7 +194,7 @@ class AssistantCycleTests(unittest.TestCase):
         ]
         histories = []
 
-        def fake_chat(messages, mode=None, customer_id=None):
+        def fake_chat(messages, mode=None, customer_id=None, allow_tools=True):
             histories.append(list(messages))
             return responses.pop(0)
 
@@ -193,19 +244,75 @@ class AssistantCycleTests(unittest.TestCase):
             id="call-1",
             function=SimpleNamespace(name="list_orders", arguments="{}"),
         )
+        responses = [
+            model_result(FakeMessage(tool_calls=[call])),
+            model_result(FakeMessage(content="За даними замовлення, статус оновлено.")),
+        ]
+        tool_availability = []
+        round_histories = []
+
+        def fake_chat(messages, mode=None, customer_id=None, allow_tools=True):
+            tool_availability.append(allow_tools)
+            round_histories.append(list(messages))
+            return responses.pop(0)
+
         with (
-            patch.object(assistant, "TOOL_MAX_ROUNDS", 1),
-            patch.object(
-                assistant.llm, "chat",
-                return_value=model_result(FakeMessage(tool_calls=[call])),
-            ),
+            patch.object(assistant, "TOOL_MAX_ROUNDS", 2),
+            patch.object(assistant.llm, "chat", side_effect=fake_chat),
         ):
             result = assistant.handle_customer_query(
                 "C-1001", "Мої замовлення", mode="api"
             )
 
+        self.assertEqual(tool_availability, [True, False])
+        self.assertEqual(round_histories[1][-1]["role"], "system")
+        self.assertIn("ліміт", round_histories[1][-1]["content"])
         self.assertEqual(result["stopped"], "limit")
-        self.assertEqual(result["rounds"], 1)
+        self.assertEqual(result["rounds"], 2)
+        self.assertEqual(result["max_rounds"], 2)
+        self.assertEqual(len(result["calls"]), 1)
+        self.assertEqual(
+            result["answer"], "За даними замовлення, статус оновлено."
+        )
+
+    def test_tool_requested_on_final_tool_free_round_is_not_executed(self):
+        first_call = SimpleNamespace(
+            id="call-1",
+            function=SimpleNamespace(name="list_orders", arguments="{}"),
+        )
+        final_call = SimpleNamespace(
+            id="call-2",
+            function=SimpleNamespace(name="get_order", arguments='{"order_id":"10421"}'),
+        )
+        responses = [
+            model_result(FakeMessage(tool_calls=[first_call])),
+            model_result(FakeMessage(tool_calls=[final_call])),
+        ]
+        tool_availability = []
+        tool_result = tools.ToolResult(
+            name="list_orders",
+            arguments={},
+            status="ok",
+            reason="ok",
+            result=[],
+            content="[]",
+            action="listed customer orders",
+        )
+
+        def fake_chat(messages, mode=None, customer_id=None, allow_tools=True):
+            tool_availability.append(allow_tools)
+            return responses.pop(0)
+
+        with (
+            patch.object(assistant, "TOOL_MAX_ROUNDS", 2),
+            patch.object(assistant.llm, "chat", side_effect=fake_chat),
+            patch.object(assistant.tools, "call", return_value=tool_result) as call_tool,
+            self.assertRaises(assistant.llm.LLMResponseError),
+        ):
+            assistant.handle_customer_query("C-1001", "Мої замовлення", mode="api")
+
+        self.assertEqual(tool_availability, [True, False])
+        self.assertEqual(call_tool.call_count, 1)
 
     def test_shop_outage_is_returned_to_model_for_a_customer_facing_answer(self):
         unavailable = tools.ToolResult(
@@ -233,7 +340,7 @@ class AssistantCycleTests(unittest.TestCase):
         ]
         histories = []
 
-        def fake_chat(messages, mode=None, customer_id=None):
+        def fake_chat(messages, mode=None, customer_id=None, allow_tools=True):
             histories.append(list(messages))
             return responses.pop(0)
 

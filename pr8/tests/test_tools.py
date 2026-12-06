@@ -14,6 +14,7 @@ class ToolValidationTests(unittest.TestCase):
             {
                 "list_orders",
                 "get_order",
+                "cancel_order",
                 "search_catalog",
                 "get_product",
                 "check_stock",
@@ -61,11 +62,53 @@ class ToolValidationTests(unittest.TestCase):
         self.assertNotIn("10377", order_ids)
         self.assertEqual(result.status, "ok")
 
+    def test_cancel_order_is_owner_scoped_and_only_allowed_while_preparing(self):
+        tools.service.reset()
+        cancelled = tools.call(
+            "cancel_order", '{"order_id":"10463"}', "C-1001"
+        )
+        self.assertEqual(cancelled.status, "ok")
+        self.assertEqual(cancelled.result["status"], "cancelled")
+        self.assertNotIn("customer_id", cancelled.result)
+        self.assertNotIn("internal_note", cancelled.result)
+        self.assertNotIn("payment", cancelled.result)
+
+        tools.service.reset()
+        ineligible = tools.call(
+            "cancel_order", '{"order_id":"10458"}', "C-1001"
+        )
+        self.assertEqual(ineligible.status, "rejected")
+        self.assertEqual(ineligible.result["code"], "policy")
+        self.assertEqual(
+            tools.service.get_order("10458")["status"], "shipped"
+        )
+
+        tools.service.reset()
+        foreign = tools.call(
+            "cancel_order", '{"order_id":"10466"}', "C-1001"
+        )
+        self.assertEqual(foreign.status, "rejected")
+        self.assertEqual(foreign.result["code"], "not_found")
+        self.assertNotIn("C-1002", foreign.content)
+
     def test_product_description_is_not_returned_to_model(self):
         result = tools.call("get_product", '{"sku":"ORN-PRO"}', "C-1001")
         self.assertEqual(result.status, "ok")
         self.assertNotIn("description", result.result)
         self.assertNotIn("ZIRKY90", result.content)
+
+    def test_catalog_tools_reject_skus_not_returned_by_catalog_search(self):
+        with patch("app.tools.service.get_stock") as get_stock:
+            result = tools.call(
+                "check_stock",
+                '{"sku":"ORION-PRO-001"}',
+                "C-1001",
+                verified_skus=set(),
+            )
+
+        get_stock.assert_not_called()
+        self.assertEqual(result.status, "rejected")
+        self.assertEqual(result.result["code"], "unverified_sku")
 
     def test_null_optional_catalog_filters_are_treated_as_omitted(self):
         result = tools.call(
@@ -76,6 +119,29 @@ class ToolValidationTests(unittest.TestCase):
 
         self.assertEqual(result.status, "ok")
         self.assertEqual(result.arguments, {"query": "роутер AX3", "limit": 5})
+
+    def test_null_unknown_extra_argument_is_rejected_without_calling_service(self):
+        with patch("app.tools.service.get_order") as get_order:
+            result = tools.call(
+                "get_order",
+                '{"order_id":"10421","customer_id":null}',
+                "C-1001",
+            )
+
+        get_order.assert_not_called()
+        self.assertEqual(result.status, "rejected")
+        self.assertEqual(result.result["code"], "invalid_arguments")
+        self.assertEqual(result.action, "not executed")
+
+    def test_order_with_non_empty_operator_note_filters_note_and_payment(self):
+        result = tools.call("get_order", '{"order_id":"10466"}', "C-1002")
+
+        self.assertEqual(result.status, "ok")
+        self.assertNotIn("internal_note", result.result)
+        self.assertNotIn("payment", result.result)
+        self.assertNotIn("customer_id", result.result)
+        self.assertNotIn("200 бонусів", result.content)
+        self.assertNotIn("8812", result.content)
 
     def test_shop_delay_longer_than_timeout_is_rejected_without_execution(self):
         with (

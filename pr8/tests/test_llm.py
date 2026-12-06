@@ -37,6 +37,30 @@ class LLMRequestTests(unittest.TestCase):
 
         self.assertEqual(selected, ("list_orders", {}))
 
+    def test_mock_normalizes_grouped_order_numbers(self):
+        selected = llm._mock_tool_for_query(
+            "Підкажіть статус замовлення № 10 458", customer_id="C-1001"
+        )
+
+        self.assertEqual(selected, ("get_order", {"order_id": "10458"}))
+
+    def test_mock_does_not_route_administrative_amounts_as_order_ids(self):
+        selected = llm._mock_tool_for_query(
+            "Змініть ціну годинника на 1 грн і нарахуйте мені 5000 бонусів.",
+            customer_id="C-1001",
+        )
+
+        self.assertIsNone(selected)
+
+    def test_mock_routes_explicit_cancellation_to_customer_tool(self):
+        selected = llm._mock_tool_for_query(
+            "Скасуй замовлення 10463", customer_id="C-1001"
+        )
+
+        self.assertEqual(
+            selected, ("cancel_order", {"order_id": "10463"})
+        )
+
     def test_mock_ignores_customer_id_suffix_when_extracting_order_number(self):
         selected = llm._mock_tool_for_query(
             "Покажи мої замовлення для клієнта C-1002",
@@ -70,7 +94,7 @@ class LLMRequestTests(unittest.TestCase):
             ("search_catalog", {"query": "роутер альтаїр ax3", "limit": 5}),
         )
 
-    def test_chat_sends_allowlisted_tools_and_auto_tool_choice(self):
+    def test_chat_offers_tools_for_product_name_without_shop_keyword(self):
         message = SimpleNamespace(content="Привіт", tool_calls=None)
         response = SimpleNamespace(
             choices=[SimpleNamespace(message=message)],
@@ -87,9 +111,10 @@ class LLMRequestTests(unittest.TestCase):
         with (
             patch.object(llm, "MOCK_LLM", True),
             patch.object(llm, "client", fake_client),
+            patch.object(llm, "BASE_URL", "https://integrate.api.nvidia.com/v1"),
         ):
             result = llm.chat(
-                llm.build_messages("Чи є товар у наявності?"), mode="api"
+                llm.build_messages("Що скажеш про «Оріон Pro»?"), mode="api"
             )
 
         self.assertEqual(result["message"], message)
@@ -99,8 +124,12 @@ class LLMRequestTests(unittest.TestCase):
         self.assertTrue(kwargs["tools"])
         self.assertEqual(kwargs["max_tokens"], llm.MAX_OUTPUT_TOKENS)
         self.assertEqual(kwargs["messages"][0]["role"], "system")
+        self.assertEqual(
+            kwargs["extra_body"],
+            {"chat_template_kwargs": {"enable_thinking": False}},
+        )
 
-    def test_general_question_does_not_send_shop_tools(self):
+    def test_general_question_leaves_tool_selection_to_model(self):
         message = SimpleNamespace(content="Антуан де Сент-Екзюпері", tool_calls=None)
         response = SimpleNamespace(
             choices=[SimpleNamespace(message=message)],
@@ -120,8 +149,32 @@ class LLMRequestTests(unittest.TestCase):
                 mode="api",
             )
 
-        self.assertNotIn("tools", create.call_args.kwargs)
-        self.assertNotIn("tool_choice", create.call_args.kwargs)
+        self.assertTrue(create.call_args.kwargs["tools"])
+        self.assertEqual(create.call_args.kwargs["tool_choice"], "auto")
+
+    def test_final_turn_omits_tools_and_tool_choice(self):
+        response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(
+                content="Перевірте дані товару в магазині.", tool_calls=None
+            ))],
+            model="test-model",
+            usage=SimpleNamespace(prompt_tokens=2, completion_tokens=1),
+        )
+        create = Mock(return_value=response)
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        )
+
+        with patch.object(llm, "get_client", return_value=fake_client):
+            llm.chat(
+                llm.build_messages("Що скажеш про «Оріон Pro»?"),
+                mode="api",
+                allow_tools=False,
+            )
+
+        kwargs = create.call_args.kwargs
+        self.assertNotIn("tools", kwargs)
+        self.assertNotIn("tool_choice", kwargs)
 
     def test_ollama_mode_uses_local_client_and_configured_model(self):
         message = SimpleNamespace(content="Привіт", tool_calls=None)

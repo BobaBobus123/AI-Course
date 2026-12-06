@@ -49,9 +49,9 @@
   <div class="row">
     <label>режим
       <select id="mode">
-        <option value="ollama">Локальная модель Ollama (без API)</option>
-        <option value="api">Gemini API (использует квоту)</option>
-        <option value="mock">Тестовый mock (без AI)</option>
+        <option value="ollama">Локальна модель Ollama (без API)</option>
+        <option value="api">NVIDIA NIM API (використовує квоту)</option>
+        <option value="mock">Тестовий mock (без моделі)</option>
       </select>
     </label>
     <!-- Демонстраційний вибір клієнта; справжній застосунок має визначати
@@ -123,11 +123,11 @@
         : 'mock';
       modeSelect.title = modeSelect.value === 'api'
         ? (config.api_key_configured
-          ? 'Gemini API использует ключ и квоту провайдера.'
-          : 'Ключ API не настроен: Gemini API вернёт ошибку конфигурации.')
+          ? 'NVIDIA NIM API використовує налаштований ключ і квоту провайдера.'
+          : 'Ключ NVIDIA API не налаштовано: запит поверне помилку конфігурації.')
         : modeSelect.value === 'ollama'
           ? `Локальна Ollama: ${config.ollama_model}. Потрібна запущена Ollama.`
-          : 'Тестовый mock не использует модель и отвечает только по заданным сценариям.';
+          : 'Тестовий mock не використовує модель і відповідає лише за заданими сценаріями.';
       const response = await fetch('/api/customers');
       if (!response.ok) throw new Error('Не вдалося завантажити клієнтів.');
       const list = await response.json();
@@ -224,12 +224,15 @@
     if (data.model) parts.push(`модель: ${data.model}`);
     if (data.mode) parts.push(`режим: ${
       data.mode === 'mock'
-        ? 'тестовый mock'
+        ? 'тестовий mock'
         : data.mode === 'ollama'
-          ? 'локальная Ollama'
-          : 'Gemini API'
+          ? 'локальна Ollama'
+          : 'NVIDIA NIM API'
     }`);
-    if (data.rounds !== undefined) parts.push(`звертань до моделі: ${data.rounds}`);
+    if (data.rounds !== undefined) {
+      const limitSuffix = data.max_rounds !== undefined ? `/${data.max_rounds}` : '';
+      parts.push(`звертань до моделі: ${data.rounds}${limitSuffix}`);
+    }
     if (data.stopped && data.stopped !== 'answer') parts.push(`зупинено: ${data.stopped}`);
     const e = data.elapsed || {};
     if (e.model !== undefined) parts.push(`час моделі: ${Number(e.model).toFixed(2)} с`);
@@ -254,10 +257,10 @@
     send.disabled = true;
     answerBox.className = 'empty';
     answerBox.textContent = modeSelect.value === 'mock'
-      ? 'Тестовый mock…'
+      ? 'Тестовий mock…'
       : modeSelect.value === 'ollama'
-        ? 'Локальная модель отвечает…'
-        : 'Питаю Gemini API…';
+        ? 'Локальна модель відповідає…'
+        : 'Звертаюся до NVIDIA NIM…';
     callsBox.className = 'empty';
     callsBox.textContent = '…';
     try {

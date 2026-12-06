@@ -86,6 +86,14 @@ TOOLS_SCHEMA = [
         ["order_id"],
     ),
     _function(
+        "cancel_order",
+        "Скасувати власне замовлення лише на пряме прохання клієнта. "
+        "Сервіс дозволяє скасування тільки у статусі «Готується»; "
+        "перед викликом перевір, що запит стосується конкретного замовлення.",
+        {"order_id": _ORDER_ID},
+        ["order_id"],
+    ),
+    _function(
         "search_catalog",
         "Спочатку викликай цей інструмент для пошуку товару за назвою чи описом. "
         "Для наступних інструментів використовуй лише повернений ним SKU.",
@@ -240,6 +248,16 @@ def _run(name: str, args: dict[str, Any], customer_id: str) -> tuple[Any, str]:
             raise service.NotFound("замовлення не знайдено")
         return _public_order(order), "verified order ownership and filtered private fields"
 
+    if name == "cancel_order":
+        order = service.get_order(args["order_id"])
+        if order.get("customer_id") != customer_id:
+            raise service.NotFound("замовлення не знайдено")
+        cancelled = service.cancel_order(args["order_id"])
+        return (
+            _public_order(cancelled),
+            "verified order ownership and cancelled only an eligible order",
+        )
+
     if name == "search_catalog":
         max_price = args.get("max_price")
         if max_price is not None:
@@ -318,7 +336,12 @@ def _run(name: str, args: dict[str, Any], customer_id: str) -> tuple[Any, str]:
     raise AssertionError("Tool name must come from the server-side allow-list")
 
 
-def call(tool_name: str, raw_arguments: str, customer_id: str) -> ToolResult:
+def call(
+    tool_name: str,
+    raw_arguments: str,
+    customer_id: str,
+    verified_skus: set[str] | None = None,
+) -> ToolResult:
     """Validate an untrusted model call, execute an allow-listed tool and filter output."""
     if tool_name not in _VALIDATORS:
         return _error(tool_name, raw_arguments, "unknown_tool", "інструмент недоступний")
@@ -341,10 +364,11 @@ def call(tool_name: str, raw_arguments: str, customer_id: str) -> ToolResult:
         )
     schema = _TOOL_SCHEMAS[tool_name]
     required = set(schema.get("required", []))
+    properties = set(schema.get("properties", {}))
     arguments = {
         key: value
         for key, value in arguments.items()
-        if value is not None or key in required
+        if not (value is None and key in properties and key not in required)
     }
     errors = sorted(
         _VALIDATORS[tool_name].iter_errors(arguments),
@@ -359,6 +383,23 @@ def call(tool_name: str, raw_arguments: str, customer_id: str) -> ToolResult:
             "invalid_arguments",
             f"некоректний параметр {field}: {first.message}",
         )
+    if verified_skus is not None:
+        referenced_skus = (
+            {arguments["sku"]}
+            if tool_name in {"get_product", "check_stock"}
+            else (
+                {item["sku"] for item in arguments["items"]}
+                if tool_name == "calculate_delivery"
+                else set()
+            )
+        )
+        if not referenced_skus.issubset(verified_skus):
+            return _error(
+                tool_name,
+                arguments,
+                "unverified_sku",
+                "артикул потрібно спочатку отримати через search_catalog",
+            )
     if not isinstance(customer_id, str) or not re.fullmatch(
         r"C-[0-9]{4,12}", customer_id
     ):

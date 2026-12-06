@@ -182,6 +182,18 @@ class CustomerSessionApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         handle.assert_called_once_with("C-1001", "Скільки буде 2 + 2?", "ollama")
 
+    def test_config_and_ui_reflect_nvidia_and_round_limit(self):
+        config = self.client.get("/api/config")
+        self.assertEqual(config.status_code, 200)
+        self.assertEqual(config.json()["tool_max_rounds"], assistant.TOOL_MAX_ROUNDS)
+
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("NVIDIA NIM API", page.text)
+        self.assertNotIn("Gemini", page.text)
+        self.assertNotIn("Локальная", page.text)
+        self.assertNotIn("тестовый", page.text)
+
 
 
 if __name__ == "__main__":
