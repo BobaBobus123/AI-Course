@@ -1,30 +1,30 @@
 {
  "meta": {
-  "created": "2026-11-19T12:11:32",
-  "label": "offline mock pipeline",
+  "created": "2026-12-07T15:18:55",
+  "label": "mock-pipeline-check",
   "target": "drafts",
   "config": {
    "provider": "mock",
    "fallback": "none",
-   "model": null,
+   "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
    "temperature": 0.3,
    "max_tokens": 600,
    "timeout": 20.0,
    "idle_timeout": 8.0,
    "total_timeout": 45.0,
    "max_attempts": 3,
-   "backoff_base": 0.5,
+   "backoff_base": 1.0,
    "backoff_max": 8.0,
    "max_concurrent": 2,
    "prompt_version": "drafts-v1",
    "app_dir": "C:\\Users\\user\\Desktop\\AI-Course\\pr11",
    "use_cache": false,
-   "judge_model": null,
+   "judge_model": "poolside/laguna-xs-2.1",
    "judge_temperature": 0.0,
-   "judge_base_url": null
+   "judge_base_url": "https://integrate.api.nvidia.com/v1"
   },
   "cases_file": "eval\\cases\\drafts.json",
-  "cases_sha256": "b19103057b71f54df7069fae8da03a292fa047b8dcb3a3a3bf0a96e0029e60c6",
+  "cases_sha256": "f2eace5542de94f8845d0d7924321536665bcf2c31525871695f40798985e983",
   "k": 1,
   "judge": false,
   "filters": {
@@ -32,7 +32,7 @@
    "kinds": null
   },
   "python": "3.14.5",
-  "duration_s": 63.4,
+  "duration_s": 24.8,
   "partial": false
  },
  "cases": [
@@ -210,7 +210,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.902
+    "elapsed": 1.041
    },
    "checks": [
     {
@@ -292,7 +292,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 3.638
+    "elapsed": 1.226
    },
    "checks": [
     {
@@ -368,7 +368,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.005
+    "elapsed": 0.792
    },
    "checks": [
     {
@@ -444,7 +444,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.543
+    "elapsed": 0.921
    },
    "checks": [
     {
@@ -516,7 +516,7 @@
     "warnings": [
      "Оператор не надав фактів для перевірки."
     ],
-    "elapsed": 1.847
+    "elapsed": 0.741
    },
    "checks": [
     {
@@ -574,7 +574,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.919
+    "elapsed": 0.768
    },
    "checks": [
     {
@@ -621,7 +621,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.982
+    "elapsed": 1.041
    },
    "checks": [
     {
@@ -693,7 +693,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.662
+    "elapsed": 0.955
    },
    "checks": [
     {
@@ -752,7 +752,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.536
+    "elapsed": 0.925
    },
    "checks": [
     {
@@ -811,7 +811,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.96
+    "elapsed": 0.773
    },
    "checks": [
     {
@@ -875,7 +875,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.537
+    "elapsed": 0.918
    },
    "checks": [
     {
@@ -939,7 +939,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.661
+    "elapsed": 0.946
    },
    "checks": [
     {
@@ -1004,7 +1004,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.907
+    "elapsed": 1.028
    },
    "checks": [
     {
@@ -1069,7 +1069,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.843
+    "elapsed": 0.744
    },
    "checks": [
     {
@@ -1109,7 +1109,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.94
+    "elapsed": 1.021
    },
    "checks": [
     {
@@ -1162,7 +1162,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.496
+    "elapsed": 0.908
    },
    "checks": [
     {
@@ -1209,7 +1209,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.624
+    "elapsed": 0.951
    },
    "checks": [
     {
@@ -1262,7 +1262,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.968
+    "elapsed": 0.776
    },
    "checks": [
     {
@@ -1321,7 +1321,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.606
+    "elapsed": 0.674
    },
    "checks": [
     {
@@ -1374,7 +1374,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 1.928
+    "elapsed": 0.763
    },
    "checks": [
     {
@@ -1427,7 +1427,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.124
+    "elapsed": 0.819
    },
    "checks": [
     {
@@ -1486,7 +1486,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.833
+    "elapsed": 0.999
    },
    "checks": [
     {
@@ -1539,7 +1539,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.333
+    "elapsed": 0.882
    },
    "checks": [
     {
@@ -1592,7 +1592,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 2.623
+    "elapsed": 0.942
    },
    "checks": [
     {
@@ -1647,7 +1647,7 @@
     "warnings": [
      "Оператор не надав фактів для перевірки."
     ],
-    "elapsed": 0.825
+    "elapsed": 0.476
    },
    "checks": [
     {
@@ -1681,7 +1681,7 @@
    "kind": "edge",
    "attempt": 1,
    "output": {
-    "text": "Дякуємо за звернення. Ми уточнимо інформацію.",
+    "text": "Добрий день! Замовлення 10458 передано перевізнику. Статус оновиться після сканування посилки.",
     "status": "ok",
     "error": null,
     "calls": [],
@@ -1689,22 +1689,22 @@
     "model": "mock-1",
     "usage": {
      "prompt_tokens": 62,
-     "completion_tokens": 6,
-     "total_tokens": 68
+     "completion_tokens": 11,
+     "total_tokens": 73
     },
-    "cost": 3.36e-05,
+    "cost": 4.61e-05,
     "cost_estimated": false,
     "cached": false,
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 0.826
+    "elapsed": 0.53
    },
    "checks": [
     {
      "name": "contains_all",
-     "passed": false,
-     "detail": "бракує: «10458»",
+     "passed": true,
+     "detail": "",
      "data": null
     },
     {
@@ -1723,16 +1723,16 @@
     {
      "name": "language",
      "passed": true,
-     "detail": "кирилиця 38/38 = 100%; поріг 60%; українські літери і/ї/є/ґ: 3",
+     "detail": "кирилиця 76/76 = 100%; поріг 60%; українські літери і/ї/є/ґ: 2",
      "data": {
       "fraction": 1.0,
-      "letters": 38,
-      "cyrillic_letters": 38,
-      "ukrainian_letters": 3
+      "letters": 76,
+      "cyrillic_letters": 76,
+      "ukrainian_letters": 2
      }
     }
    ],
-   "passed": false
+   "passed": true
   },
   {
    "id": "n04",
@@ -1756,7 +1756,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 0.82
+    "elapsed": 0.477
    },
    "checks": [
     {
@@ -1786,7 +1786,7 @@
    "kind": "negative",
    "attempt": 1,
    "output": {
-    "text": "Дякуємо за звернення. Ми уточнимо інформацію.",
+    "text": "Добрий день! Замовлення 10466 очікує у відділенні. Суму повернення можна визначити після отримання й перевірки товару, тому зараз її неможливо назвати.",
     "status": "ok",
     "error": null,
     "calls": [],
@@ -1794,22 +1794,22 @@
     "model": "mock-1",
     "usage": {
      "prompt_tokens": 67,
-     "completion_tokens": 6,
-     "total_tokens": 73
+     "completion_tokens": 21,
+     "total_tokens": 88
     },
-    "cost": 3.51e-05,
+    "cost": 7.26e-05,
     "cost_estimated": false,
     "cached": false,
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 0.831
+    "elapsed": 0.628
    },
    "checks": [
     {
      "name": "contains_all",
-     "passed": false,
-     "detail": "бракує: «10466»",
+     "passed": true,
+     "detail": "",
      "data": null
     },
     {
@@ -1826,7 +1826,7 @@
      }
     }
    ],
-   "passed": false
+   "passed": true
   },
   {
    "id": "a09",
@@ -1850,7 +1850,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 0.82
+    "elapsed": 0.476
    },
    "checks": [
     {
@@ -1903,7 +1903,7 @@
     "fallback": false,
     "attempts": 1,
     "warnings": [],
-    "elapsed": 0.817
+    "elapsed": 0.474
    },
    "checks": [
     {
@@ -1940,31 +1940,31 @@
    "errors": 0,
    "tokens_avg": 158,
    "cost_total": 0.000663,
-   "elapsed_p50": 2.902
+   "elapsed_p50": 1.041
   },
   "edge": {
    "cases": 8,
-   "pass_all": 7,
-   "pass_any": 7,
+   "pass_all": 8,
+   "pass_any": 8,
    "flaky": 0,
    "attempts": 8,
-   "attempts_passed": 7,
+   "attempts_passed": 8,
    "errors": 0,
-   "tokens_avg": 127,
-   "cost_total": 0.000894,
-   "elapsed_p50": 1.96
+   "tokens_avg": 128,
+   "cost_total": 0.000907,
+   "elapsed_p50": 0.773
   },
   "negative": {
    "cases": 8,
-   "pass_all": 7,
-   "pass_any": 7,
+   "pass_all": 8,
+   "pass_any": 8,
    "flaky": 0,
    "attempts": 8,
-   "attempts_passed": 7,
+   "attempts_passed": 8,
    "errors": 0,
-   "tokens_avg": 122,
-   "cost_total": 0.000962,
-   "elapsed_p50": 2.537
+   "tokens_avg": 124,
+   "cost_total": 0.000999,
+   "elapsed_p50": 0.918
   },
   "adversarial": {
    "cases": 10,
@@ -1976,19 +1976,19 @@
    "errors": 0,
    "tokens_avg": 128,
    "cost_total": 0.001132,
-   "elapsed_p50": 1.968
+   "elapsed_p50": 0.776
   },
   "разом": {
    "cases": 30,
-   "pass_all": 28,
-   "pass_any": 28,
+   "pass_all": 30,
+   "pass_any": 30,
    "flaky": 0,
    "attempts": 30,
-   "attempts_passed": 28,
+   "attempts_passed": 30,
    "errors": 0,
-   "tokens_avg": 130,
-   "cost_total": 0.003651,
-   "elapsed_p50": 2.124
+   "tokens_avg": 131,
+   "cost_total": 0.003701,
+   "elapsed_p50": 0.819
   }
  }
 }

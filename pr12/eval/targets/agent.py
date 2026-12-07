@@ -124,13 +124,20 @@ class _MockMessage:
         return result
 
 
-def _mock_chat(messages: list, mode: str | None = None,
-               customer_id: str | None = None) -> dict:
+def _mock_chat(
+    messages: list,
+    mode: str | None = None,
+    customer_id: str | None = None,
+    allow_tools: bool = True,
+) -> dict:
     global _mock_call_count
     case_id = _mock_case_id
     if case_id not in _MOCK_ANSWERS:
         raise ValueError(f"немає mock-відповіді для прикладу {case_id!r}")
-    if _mock_call_count == 0:
+    if not allow_tools:
+        _mock_call_count += 1
+        message = _MockMessage(_MOCK_ANSWERS[case_id])
+    elif _mock_call_count == 0:
         _mock_call_count += 1
         calls = [
             _MockToolCall(index, item["name"], item["arguments"])

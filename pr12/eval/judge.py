@@ -33,6 +33,8 @@
 
 import json
 import os
+import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -196,6 +198,46 @@ def build_messages(case: dict, output: dict, criteria: list[str]) -> list[dict]:
     ]
 
 
+def _clean_json_text(raw: str) -> str:
+    text = raw.strip()
+    fence = re.match(r"^```(?:json)?\s*\n(.*?)\n```$", text, flags=re.DOTALL | re.IGNORECASE)
+    if fence:
+        return fence.group(1).strip()
+    return text
+
+
+def _create_completion(client, *, model: str, messages: list[dict], response_format: dict):
+    import openai
+
+    backoffs = (6, 12, 18, 24)
+    rate_limit_cls = getattr(openai, "RateLimitError", None)
+    timeout_cls = getattr(openai, "APITimeoutError", None)
+    conn_cls = getattr(openai, "APIConnectionError", None)
+    retryable = tuple(cls for cls in (rate_limit_cls, timeout_cls, conn_cls) if isinstance(cls, type))
+
+    for attempt_idx in range(len(backoffs) + 1):
+        try:
+            try:
+                return client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=0,
+                    response_format=response_format,
+                )
+            except openai.BadRequestError:
+                return client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=0,
+                    response_format={"type": "json_object"},
+                )
+        except Exception as exc:  # noqa: BLE001
+            if retryable and isinstance(exc, retryable) and attempt_idx < len(backoffs):
+                time.sleep(backoffs[attempt_idx])
+                continue
+            raise
+
+
 def evaluate(case: dict, output: dict, criteria: list[str] | None = None) -> Verdict:
     """Оцінити відповідь системи суддею за критеріями `criteria` (типово
     — уся рубрика). Повертає `Verdict`; якщо суддя не відповів за схемою
@@ -218,7 +260,12 @@ def evaluate(case: dict, output: dict, criteria: list[str] | None = None) -> Ver
     if generator_model and generator_model.casefold() == JUDGE_MODEL.casefold():
         raise ValueError("модель-суддя має відрізнятися від моделі-генератора")
 
-    client = openai.OpenAI(base_url=JUDGE_BASE_URL, api_key=JUDGE_API_KEY, timeout=JUDGE_TIMEOUT)
+    client = openai.OpenAI(
+        base_url=JUDGE_BASE_URL,
+        api_key=JUDGE_API_KEY,
+        timeout=JUDGE_TIMEOUT,
+        max_retries=0,
+    )
     messages = build_messages(case, output, criteria)
     response_format = {
         "type": "json_schema",
@@ -229,20 +276,12 @@ def evaluate(case: dict, output: dict, criteria: list[str] | None = None) -> Ver
     }
     last_error: ValueError | None = None
     for attempt in range(2):
-        try:
-            response = client.chat.completions.create(
-                model=JUDGE_MODEL,
-                messages=messages,
-                temperature=0,
-                response_format=response_format,
-            )
-        except openai.BadRequestError:
-            response = client.chat.completions.create(
-                model=JUDGE_MODEL,
-                messages=messages,
-                temperature=0,
-                response_format={"type": "json_object"},
-            )
+        response = _create_completion(
+            client,
+            model=JUDGE_MODEL,
+            messages=messages,
+            response_format=response_format,
+        )
         choice = response.choices[0] if response.choices else None
         message = choice.message if choice else None
         raw = getattr(message, "content", None)
@@ -250,7 +289,7 @@ def evaluate(case: dict, output: dict, criteria: list[str] | None = None) -> Ver
             last_error = ValueError("суддя повернув порожню відповідь або відмову")
         else:
             try:
-                verdict = parse_verdict(raw, criteria)
+                verdict = parse_verdict(_clean_json_text(raw), criteria)
             except ValueError as exc:
                 last_error = exc
             else:

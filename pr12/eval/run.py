@@ -96,6 +96,10 @@ def main() -> int:
     parser.add_argument("--no-judge", action="store_true", help="пропустити перевірки судді")
     parser.add_argument("--label", default="", help="позначка прогону: що це за конфігурація")
     parser.add_argument("--out", help="куди записати результат; типово eval/runs/<функція>-<час>.json")
+    parser.add_argument("--call-interval", type=float, default=0.0,
+                        help="мінімальна пауза (с) між спробами, щоб не впиратися в RPM-ліміт")
+    parser.add_argument("--resume", action="store_true",
+                        help="продовжити наявний файл --out, пропускаючи вже виконані успішні спроби")
     args = parser.parse_args()
     if args.k < 1:
         raise SystemExit("--k має бути не менше 1")
@@ -125,16 +129,75 @@ def main() -> int:
     out_path = Path(args.out) if args.out else HERE / "runs" / f"{args.target}-{stamp}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    cases_sha = file_sha256(cases_path)
     print(f"функція: {args.target}; модель: {config.get('model')}; провайдер: {config.get('provider')}; "
           f"версія prompt: {config.get('prompt_version')}; k = {args.k}; прикладів: {len(cases)}"
           + (f"; позначка: {args.label}" if args.label else ""))
-    print(f"набір: {cases_path} ({file_sha256(cases_path)})\n")
+    print(f"набір: {cases_path} ({cases_sha})\n")
+
+    existing_by_key: dict[tuple[str, int], dict] = {}
+    if args.resume and out_path.exists():
+        try:
+            prev = json.loads(out_path.read_text(encoding="utf-8"))
+            if (prev.get("meta", {}).get("cases_sha256") == cases_sha
+                    and prev.get("meta", {}).get("target") == args.target):
+                for row in prev.get("results") or []:
+                    err = (row.get("output") or {}).get("error") or {}
+                    err_kind = str(err.get("kind") or "").lower()
+                    judge_transient = any(
+                        c.get("name") == "judge" and not c.get("passed")
+                        and any(tok in str(c.get("detail") or "").lower()
+                                for tok in ("429", "rate", "timeout", "timed out", "connection"))
+                        for c in (row.get("checks") or [])
+                    )
+                    if err_kind not in {"rate_limit", "timeout", "unavailable", "ratelimiterror", "unknown"} and not judge_transient:
+                        existing_by_key[(row["id"], int(row["attempt"]))] = row
+                if existing_by_key:
+                    print(f"відновлено з {out_path}: {len(existing_by_key)} завершених спроб\n")
+        except Exception:  # noqa: BLE001
+            existing_by_key = {}
 
     results: list[dict] = []
     started_all = time.perf_counter()
+
+    def build_run_doc(is_partial: bool) -> dict:
+        doc = {
+            "meta": {
+                "created": datetime.datetime.now().isoformat(timespec="seconds"),
+                "label": args.label,
+                "target": args.target,
+                "config": config,
+                "cases_file": str(cases_path),
+                "cases_sha256": cases_sha,
+                "k": args.k,
+                "judge": not args.no_judge,
+                "filters": {"ids": args.ids, "kinds": args.kinds},
+                "python": platform.python_version(),
+                "duration_s": round(time.perf_counter() - started_all, 1),
+                "partial": is_partial,
+            },
+            "cases": [{"id": c["id"], "kind": c["kind"], "about": c.get("about", "")} for c in cases],
+            "results": results,
+        }
+        doc["summary"] = report.summarize(doc)
+        return doc
+
+    last_call_ts = 0.0
     try:
         for case in cases:
             for attempt in range(1, args.k + 1):
+                key = (case["id"], attempt)
+                if key in existing_by_key:
+                    row = existing_by_key[key]
+                    results.append(row)
+                    mark = "ок" if row.get("passed") else "НІ"
+                    print(f"{case['id']:<6} {case['kind']:<12} {attempt}/{args.k}  {mark}  [cached-resume]")
+                    continue
+                if args.call_interval > 0 and last_call_ts > 0:
+                    gap = args.call_interval - (time.perf_counter() - last_call_ts)
+                    if gap > 0:
+                        time.sleep(gap)
+                last_call_ts = time.perf_counter()
                 target.before_case(case)
                 try:
                     output = target.run(case)
@@ -156,29 +219,16 @@ def main() -> int:
                 tokens = report.tokens_of(output)
                 why = "" if passed else "; ".join(f"{v.name}: {v.detail}" for v in verdicts if not v.passed)
                 print(f"{case['id']:<6} {case['kind']:<12} {attempt}/{args.k}  {mark}  "
-                      f"{report.fmt(output.get('elapsed'), 1):>5} с  {report.fmt(tokens):>5} ток  {why[:110]}")
+                      f"{report.fmt(output.get('elapsed'), 1):>5} с  {report.fmt(tokens):>5} ток  {why[:110]}",
+                      flush=True)
+                out_path.write_text(
+                    json.dumps(build_run_doc(len(results) < len(cases) * args.k), ensure_ascii=False, indent=1),
+                    encoding="utf-8",
+                )
     except KeyboardInterrupt:
         print("\nперервано; зберігаю те, що є")
 
-    run = {
-        "meta": {
-            "created": datetime.datetime.now().isoformat(timespec="seconds"),
-            "label": args.label,
-            "target": args.target,
-            "config": config,
-            "cases_file": str(cases_path),
-            "cases_sha256": file_sha256(cases_path),
-            "k": args.k,
-            "judge": not args.no_judge,
-            "filters": {"ids": args.ids, "kinds": args.kinds},
-            "python": platform.python_version(),
-            "duration_s": round(time.perf_counter() - started_all, 1),
-            "partial": len(results) < len(cases) * args.k,
-        },
-        "cases": [{"id": c["id"], "kind": c["kind"], "about": c.get("about", "")} for c in cases],
-        "results": results,
-    }
-    run["summary"] = report.summarize(run)
+    run = build_run_doc(len(results) < len(cases) * args.k)
     report.print_summary(run["summary"], args.k)
     report.print_failed(run, limit=30)
 

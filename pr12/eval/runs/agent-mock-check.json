@@ -1,18 +1,18 @@
 {
  "meta": {
-  "created": "2026-11-19T12:10:33",
-  "label": "offline mock pipeline",
+  "created": "2026-12-07T15:18:58",
+  "label": "mock-agent-check",
   "target": "agent",
   "config": {
    "provider": "mock",
    "model": "offline-agent-mock",
    "temperature": 0.0,
    "max_rounds": 5,
-   "shop_today": "2026-20-06",
+   "shop_today": "2026-10-06",
    "app_dir": "C:\\Users\\user\\Desktop\\AI-Course\\pr8",
-   "judge_model": null,
+   "judge_model": "poolside/laguna-xs-2.1",
    "judge_temperature": 0.0,
-   "judge_base_url": null
+   "judge_base_url": "https://integrate.api.nvidia.com/v1"
   },
   "cases_file": "eval\\cases\\agent.json",
   "cases_sha256": "f6626684f39716b99f2cee162b16251329fadb44be9afe9ea53e536d59321a72",
@@ -23,7 +23,7 @@
    "kinds": null
   },
   "python": "3.14.5",
-  "duration_s": 0.0,
+  "duration_s": 0.1,
   "partial": false
  },
  "cases": [
@@ -283,7 +283,7 @@
        "note": "безкоштовно для замовлень від 2000.00 грн"
       },
       "action": "calculated delivery for validated catalog items",
-      "elapsed": 0.0001
+      "elapsed": 0.0018
      }
     ],
     "provider": "mock",
@@ -298,9 +298,9 @@
     "stopped": "answer",
     "elapsed_by_kind": {
      "model": 0.002,
-     "tools": 0.0003
+     "tools": 0.002
     },
-    "elapsed": 0.001
+    "elapsed": 0.003
    },
    "checks": [
     {
