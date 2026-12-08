@@ -1,0 +1,29 @@
+[
+  {
+    "id": "q01",
+    "query": "Скільки триває доставка у відділення по Україні?",
+    "answerable": true,
+    "expected_documents": ["правила-доставка.md"],
+    "expected_sections": ["Способи доставки"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["1–3 робочі дні"]
+  },
+  {
+    "id": "q02",
+    "query": "Коли доставка безкоштовна і чи поширюється це на кур'єра?",
+    "answerable": true,
+    "expected_documents": ["правила-доставка.md"],
+    "expected_sections": ["Вартість доставки"],
+    "expected_updated": "2026-08-01",
+    "expected_facts": ["2000 грн", "кур'єр"]
+  },
+  {
+    "id": "q03",
+    "query": "Чи можна оплатити замовлення криптовалютою?",
+    "answerable": false,
+    "expected_documents": [],
+    "expected_sections": [],
+    "expected_updated": null,
+    "expected_facts": []
+  }
+]

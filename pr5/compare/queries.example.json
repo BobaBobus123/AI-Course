@@ -1,0 +1,23 @@
+[
+  {
+    "id": "q01",
+    "split": "development",
+    "query": "Від якої суми доставка у відділення безкоштовна?",
+    "expected_source": "правила-доставка.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q02",
+    "split": "development",
+    "query": "Скільки робочих днів займає кур'єрська доставка?",
+    "expected_source": "правила-доставка.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  },
+  {
+    "id": "q03",
+    "split": "development",
+    "query": "За скільки днів можна повернути товар належної якості?",
+    "expected_source": "правила-повернення.md",
+    "filters": {"audience": "клієнти", "status": "чинний"}
+  }
+]
