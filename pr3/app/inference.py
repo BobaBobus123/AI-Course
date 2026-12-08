@@ -26,10 +26,7 @@ MODEL_NAME = os.getenv("LLM_MODEL_NAME", "nvidia/nemotron-3.5-super-vl-120b-a12b
 DEFAULT_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.3"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "500"))
 
-if not API_KEY:
-    raise ValueError(f"API ключ не знайдено! Перевірте наявність файлу .env за шляхом: {env_path}")
-
-client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+client = OpenAI(api_key=API_KEY, base_url=BASE_URL) if API_KEY else None
 
 def load_context() -> str:
     context_path = os.path.join(os.path.dirname(__file__), "..", "context.md")
@@ -49,6 +46,11 @@ def load_context() -> str:
     return context_text
 
 def generate_support_response(user_query: str, temperature: float = DEFAULT_TEMPERATURE) -> dict:
+    if client is None:
+        raise HTTPException(
+            status_code=503,
+            detail="API ключ не налаштовано. Перевірте файл .env.",
+        )
     context_text = load_context()
     
     system_instruction = (

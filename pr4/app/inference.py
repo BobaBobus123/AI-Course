@@ -71,10 +71,7 @@ DEFAULT_TIMEOUT = float(os.getenv("LLM_TIMEOUT_SECONDS", "25.0"))
 TOKEN_BUDGET = int(os.getenv("LLM_TOKEN_BUDGET", "4500"))
 MAX_VALIDATION_RETRIES = int(os.getenv("LLM_MAX_VALIDATION_RETRIES", "2"))
 
-if not API_KEY:
-    raise ValueError(f"API ключ не знайдено! Перевірте файл .env за шляхом: {env_path}")
-
-client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+client = OpenAI(api_key=API_KEY, base_url=BASE_URL) if API_KEY else None
 
 
 def _model_request_options() -> Dict[str, Any]:
@@ -424,6 +421,11 @@ def generate_dialog_response(
     max_attempts = (
         1 if mode == "fuzzy_query" else 1 + MAX_VALIDATION_RETRIES
     )
+    if client is None:
+        raise HTTPException(
+            status_code=503,
+            detail="API ключ моделі не налаштовано. Перевірте файл .env.",
+        )
     model_request_options = _model_request_options()
     start_time = time.monotonic()
 

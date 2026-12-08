@@ -38,11 +38,12 @@ except Exception as e:
     exit(1)
 
 try:
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+    client = OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=20.0)
     completion = client.chat.completions.create(
         model=MODEL_NAME,
         messages=[{"role": "user", "content": "Привіт! Відпиши одним словом: 'Працює'"}],
         max_tokens=10,
+        timeout=20.0,
         **(
             {
                 "extra_body": {
@@ -57,5 +58,6 @@ try:
     answer = completion.choices[0].message.content.strip()
     print(f"[OK] З'єднання з LLM API успішне! Відповідь моделі: {answer}")
 except OpenAIError as e:
-    print(f"[X] Помилка підключення до LLM API: {e}")
+    status_code = getattr(e, "status_code", None)
+    print(f"[X] Помилка підключення до LLM API: {type(e).__name__} (HTTP {status_code})")
     raise SystemExit(1) from e

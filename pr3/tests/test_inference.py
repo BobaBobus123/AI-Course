@@ -70,6 +70,20 @@ class InferenceRequestTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.status_code, 502)
 
+    def test_whitespace_only_query_is_rejected_by_request_schema(self):
+        from pydantic import ValidationError
+        from app.main import SupportRequest
+
+        with self.assertRaises(ValidationError):
+            SupportRequest(query="   ")
+
+    def test_missing_api_key_returns_503_instead_of_crashing(self):
+        with patch.object(inference, "client", None):
+            with self.assertRaises(HTTPException) as raised:
+                inference.generate_support_response("Яка вартість доставки?")
+
+        self.assertEqual(raised.exception.status_code, 503)
+
 
 if __name__ == "__main__":
     unittest.main()
