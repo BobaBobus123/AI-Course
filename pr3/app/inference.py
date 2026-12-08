@@ -21,8 +21,8 @@ load_dotenv(dotenv_path=env_path)
 logger = logging.getLogger(__name__)
 
 API_KEY = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
-BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-2.5-flash")
+BASE_URL = os.getenv("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1")
+MODEL_NAME = os.getenv("LLM_MODEL_NAME", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 DEFAULT_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.3"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "500"))
 

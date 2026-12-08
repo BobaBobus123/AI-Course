@@ -12,6 +12,7 @@ from app.detector import (
     detect,
     DetectionError,
     DEFAULT_CONF_THRESHOLD,
+    MAX_IMAGE_BYTES,
 )
 
 
@@ -59,7 +60,7 @@ async def detect_json_endpoint(
         raise HTTPException(status_code=400, detail="Надісланий файл не є зображенням")
 
     try:
-        image_bytes = await file.read()
+        image_bytes = await file.read(MAX_IMAGE_BYTES + 1)
         result = detect(image_bytes=image_bytes, conf_threshold=effective_threshold)
         result["filename"] = file.filename
         return JSONResponse(status_code=200, content=result)
@@ -106,7 +107,7 @@ async def detect_universal(
         raise HTTPException(status_code=400, detail=msg)
 
     try:
-        image_bytes = await file.read()
+        image_bytes = await file.read(MAX_IMAGE_BYTES + 1)
         result = detect(image_bytes=image_bytes, conf_threshold=effective_threshold)
         result["filename"] = file.filename
 

@@ -6,12 +6,11 @@ import uvicorn
 app = FastAPI(title="E-commerce Support LLM Assistant API", version="1.0")
 
 class SupportRequest(BaseModel):
-    query: str = Field(..., description="Звернення клієнта до служби підтримки", min_length=2)
+    query: str = Field(..., description="Звернення клієнта до служби підтримки", min_length=2, max_length=4000)
     temperature: float = Field(0.3, description="Параметр генерації (температура)", ge=0.0, le=2.0)
 
 @app.post("/support/")
-async def support_endpoint(payload: SupportRequest):
-
+def support_endpoint(payload: SupportRequest):
     result = generate_support_response(payload.query, payload.temperature)
     return result
 
