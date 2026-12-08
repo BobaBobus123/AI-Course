@@ -1,5 +1,7 @@
 # Висновки перевірки спостережуваності та контролю ресурсів (ПР11)
 
+> **Примітка про версію prompt:** усі прогони ПР11 нижче зафіксовані на початковій версії `drafts-v1`; подальше цільове оновлення `PROMPT_VERSION = "drafts-v2"` у `pr11/app/drafting.py` виконано на етапі ПР12 з порівнянням `drafts-v1` → `drafts-v2` (див. `pr12/eval/findings.md`).
+
 ## Умови перевірки й збережені артефакти
 
 - **Автоматичні unit-тести:** `python -m unittest discover -s tests -v` — **`15/15 OK`** (конкурентне резервування бюджету, заборона кешування fallback, карантин пошкодженого `cache.json` і `drafts.json`, fail-closed `503 budget_state` для пошкодженого `budget.json`, HMAC-відбитки `actor_ref`/`cache_ref`, redaction чутливих полів, запис `stack_trace` у JSONL при `exc_info=True`, групування `analyze.py` за `cache_ref` і `actor_ref`, збереження `cached_tokens` у `usage`).
