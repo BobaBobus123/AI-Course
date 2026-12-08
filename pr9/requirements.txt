@@ -7,9 +7,10 @@ openai>=1.40
 # Читання налаштувань із .env
 python-dotenv>=1.0
 
-# Веб-рівень
+# Веб-рівень (itsdangerous потрібен для SessionMiddleware)
 fastapi>=0.115
 uvicorn[standard]>=0.30
+itsdangerous>=2.1
 
 # Перевірка за JSON Schema — аргументів інструментів (з ПР8) і
 # результату розбору звернення. Якщо схеми описуєте pydantic-моделями

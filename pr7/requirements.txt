@@ -16,7 +16,5 @@ python-dotenv>=1.0
 fastapi>=0.115
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
+jinja2>=3.1
 
-# Перевірка за JSON Schema, написаною вручну. Якщо схему описуєте
-# pydantic-моделлю (приходить разом із FastAPI), цей рядок можна прибрати
-jsonschema>=4.20
