@@ -2,7 +2,7 @@ import os
 import time
 import logging
 from pathlib import Path
-from pathlib import Path
+from urllib.parse import urlsplit
 from openai import (
     APIConnectionError,
     APIError,
@@ -52,10 +52,10 @@ def generate_support_response(user_query: str, temperature: float = DEFAULT_TEMP
     context_text = load_context()
     
     system_instruction = (
-        "Ти — професійний асистент служби підтримки інтернет-магазину[cite: 3]. "
-        "Відповідай на звернення клієнта ВИКЛЮЧНО на підставі наданих правил магазину (контексту)[cite: 3]. "
-        "Якщо відповіді немає в правилах, прямо скажи про це і нічого не вигадуй[cite: 3]. "
-        "Якщо звернення можна зрозуміти по-різному, уточни деталі[cite: 3]. "
+        "Ти — професійний асистент служби підтримки інтернет-магазину. "
+        "Відповідай на звернення клієнта ВИКЛЮЧНО на підставі наданих правил магазину (контексту). "
+        "Якщо відповіді немає в правилах, прямо скажи про це і нічого не вигадуй. "
+        "Якщо звернення можна зрозуміти по-різному, уточни деталі. "
         "Пиши чітко, ввічливо та зрозуміло для клієнта."
     )
 
@@ -75,13 +75,21 @@ def generate_support_response(user_query: str, temperature: float = DEFAULT_TEMP
 
     start_time = time.monotonic()
     try:
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=DEFAULT_MAX_TOKENS,
-            timeout=15.0,
-        )
+        request_kwargs = {
+            "model": MODEL_NAME,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": DEFAULT_MAX_TOKENS,
+            "timeout": 20.0,
+        }
+        if (
+            urlsplit(BASE_URL).hostname == "integrate.api.nvidia.com"
+            and MODEL_NAME.startswith("nvidia/nemotron-3.5-")
+        ):
+            request_kwargs["extra_body"] = {
+                "chat_template_kwargs": {"enable_thinking": False}
+            }
+        response = client.chat.completions.create(**request_kwargs)
         inference_time = time.monotonic() - start_time
         choices = getattr(response, "choices", None)
         if not isinstance(choices, (list, tuple)) or not choices:
