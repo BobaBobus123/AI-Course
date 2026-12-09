@@ -116,6 +116,67 @@ class ParseRagResponseTests(unittest.TestCase):
         self.assertIn("[1]", result["response_text"])
         self.assertNotIn("[2]", result["response_text"])
 
+    def test_citation_selector_uses_digits_and_passage_body_to_fix_table_chunk(self):
+        result = self._generate_response(
+            '{"response_text":"У Львові авторизований сервісний центр розташований за адресою вул. Городоцька, 120. Його робочі години: пн–пт 10:00–18:00. [1]",'
+            '"found_in_base":true,"cited_source_ids":[1]}',
+            chunks=[
+                {
+                    "context_id": 1,
+                    "source": "сервісні-центри.md",
+                    "metadata": {"title": "Сервісні центри та склад", "updated": "2026-08-15"},
+                    "section": "Авторизовані сервісні центри",
+                    "context_text": (
+                        "## Авторизовані сервісні центри\n"
+                        "| Місто | Адреса | Години |\n"
+                        "| Кременчук | вул. Соборна, 14/1 | пн–пт 10:00–19:00 |"
+                    ),
+                },
+                {
+                    "context_id": 2,
+                    "source": "сервісні-центри.md",
+                    "metadata": {"title": "Сервісні центри та склад", "updated": "2026-08-15"},
+                    "section": "Авторизовані сервісні центри",
+                    "context_text": (
+                        "| Дніпро | вул. Січеславська Набережна, 15 | пн–пт 9:00–18:00 |\n"
+                        "| Львів | вул. Городоцька, 120 | пн–пт 10:00–18:00 |"
+                    ),
+                },
+            ],
+        )
+
+        self.assertTrue(result["found_in_base"])
+        self.assertEqual([s["source_id"] for s in result["sources"]], [2])
+        self.assertIn("[2]", result["response_text"])
+        self.assertNotIn("[1]", result["response_text"])
+
+    def test_multiple_supported_citations_are_preserved(self):
+        result = self._generate_response(
+            '{"response_text":"Утримуйте кнопку на кейсі 3 секунди та оберіть Orion X2 у Bluetooth [1]. Навушники запамʼятовують до 5 пристроїв [2].",'
+            '"found_in_base":true,"cited_source_ids":[1, 2]}',
+            chunks=[
+                {
+                    "context_id": 1,
+                    "source": "orion.md",
+                    "metadata": {"title": "Навушники Оріон X2", "updated": "2026-05-12"},
+                    "section": "Увімкнення та зʼєднання",
+                    "context_text": "Утримуйте кнопку на кейсі 3 секунди та оберіть Orion X2 у списку Bluetooth-пристроїв.",
+                },
+                {
+                    "context_id": 2,
+                    "source": "orion.md",
+                    "metadata": {"title": "Навушники Оріон X2", "updated": "2026-05-12"},
+                    "section": "Увімкнення та зʼєднання",
+                    "context_text": "Навушники запамʼятовують до 5 пристроїв і зʼєднуються з останнім використаним автоматично.",
+                },
+            ],
+        )
+
+        self.assertTrue(result["found_in_base"])
+        self.assertEqual([s["source_id"] for s in result["sources"]], [1, 2])
+        self.assertIn("[1]", result["response_text"])
+        self.assertIn("[2]", result["response_text"])
+
     def _generate_response(self, content, chunks=None):
         message = SimpleNamespace(content=content, refusal=None)
         completion = SimpleNamespace(

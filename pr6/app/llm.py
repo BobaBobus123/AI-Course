@@ -173,8 +173,18 @@ def _extract_json_content(message: Any) -> str:
 _CITATION_STOP_WORDS = {
     "що", "який", "яка", "яке", "чи", "для", "при", "після", "про",
     "це", "тільки", "також", "можна", "потрібно", "не", "і", "та",
+    "на", "до", "від", "за", "із", "зі", "у", "в", "по", "як", "або",
 }
-_CONTENT_TOKEN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+_CONTENT_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _extract_content_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in _CONTENT_TOKEN_RE.findall(text.casefold())
+        if token not in _CITATION_STOP_WORDS
+        and (len(token) > 2 or any(ch.isdigit() for ch in token))
+    }
 
 
 def _select_supported_source_ids(
@@ -182,41 +192,65 @@ def _select_supported_source_ids(
     formatted_sources: list[dict[str, Any]],
     model_source_ids: list[int],
 ) -> list[int]:
-    answer_tokens = [
-        token
-        for token in _CONTENT_TOKEN_RE.findall(answer_text.casefold())
-        if token not in _CITATION_STOP_WORDS and len(token) > 2
-    ]
-    if not answer_tokens:
+    clean_answer_text = re.sub(r"\[\d+\]", " ", answer_text)
+    answer_tokens = _extract_content_tokens(clean_answer_text)
+    if not answer_tokens or not formatted_sources:
         return model_source_ids
 
-    answer_counts = set(answer_tokens)
-    ranked: list[tuple[float, int, int]] = []
+    stats_by_id: dict[int, tuple[float, int, float, int]] = {}
+    ranked: list[tuple[float, int, float, int, int]] = []
     for source in formatted_sources:
         source_id = int(source["source_id"])
-        source_text = " ".join(
-            str(source.get(field) or "")
-            for field in ("document_name", "section", "text")
+        body_tokens = _extract_content_tokens(str(source.get("text") or ""))
+        meta_tokens = _extract_content_tokens(
+            " ".join(
+                str(source.get(field) or "")
+                for field in ("document_name", "section")
+            )
         )
-        source_tokens = set(
-            token
-            for token in _CONTENT_TOKEN_RE.findall(source_text.casefold())
-            if token not in _CITATION_STOP_WORDS and len(token) > 2
-        )
-        overlap = len(answer_counts & source_tokens)
-        score = overlap / len(answer_counts)
-        ranked.append((score, overlap, source_id))
+        body_overlap = len(answer_tokens & body_tokens)
+        total_overlap = len(answer_tokens & (body_tokens | meta_tokens))
+        body_score = body_overlap / len(answer_tokens)
+        total_score = total_overlap / len(answer_tokens)
+        stats_by_id[source_id] = (body_score, body_overlap, total_score, total_overlap)
+        ranked.append((body_score, body_overlap, total_score, total_overlap, -source_id))
 
-    ranked.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    best_score, best_overlap, best_source_id = ranked[0]
-    if best_overlap == 0:
+    ranked.sort(reverse=True)
+    best_body_score, best_body_overlap, best_total_score, best_total_overlap, neg_best_id = ranked[0]
+    best_source_id = -neg_best_id
+    if best_total_overlap == 0:
         return model_source_ids
 
-    model_set = set(model_source_ids)
-    best_supports_answer = best_source_id in model_set
-    if best_supports_answer or best_score >= 0.15:
+    unique_model_ids: list[int] = []
+    for sid in model_source_ids:
+        if sid in stats_by_id and sid not in unique_model_ids:
+            unique_model_ids.append(sid)
+
+    if not unique_model_ids:
+        return [best_source_id] if best_total_score >= 0.15 else model_source_ids
+
+    supported_model_ids = [
+        sid for sid in unique_model_ids if stats_by_id[sid][1] > 0
+    ]
+    max_model_body_score = max(stats_by_id[sid][0] for sid in unique_model_ids)
+    max_model_body_overlap = max(stats_by_id[sid][1] for sid in unique_model_ids)
+
+    if not supported_model_ids:
+        if best_body_overlap > 0 or best_total_score >= 0.15:
+            return [best_source_id]
+        return unique_model_ids
+
+    if (
+        best_source_id not in unique_model_ids
+        and best_body_overlap >= 2
+        and (
+            best_body_score >= max_model_body_score + 0.10
+            or best_body_overlap >= max_model_body_overlap + 2
+        )
+    ):
         return [best_source_id]
-    return model_source_ids
+
+    return supported_model_ids
 
 
 def _parse_rag_response(message: Any) -> RAGResponseSchema:
